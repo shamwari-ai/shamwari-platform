@@ -4,9 +4,8 @@ import { bindings, defineConfig, exports } from "cf/config";
  * The Worker behind admin.shamwari.ai. It is its own Worker, so a fault or a
  * release here cannot touch the app (README, "How it runs").
  *
- * It has NO public address on purpose: no route, no domain, no workers.dev, no
- * previews. The address is added only after a security review and the owner's
- * own yes (README, "Before anybody can reach it").
+ * Its only public address is the domain below: no workers.dev and no previews
+ * (README, "How it goes online").
  */
 export default defineConfig({
   accountId: "125a2dfbc21f76a25c980609609e8218",
@@ -15,6 +14,7 @@ export default defineConfig({
     entrypoint: "./src/worker.ts",
     compatibilityDate: "2026-10-01",
     compatibilityFlags: ["nodejs_compat"],
+    domains: ["admin.shamwari.ai"],
     workersDev: false,
     previewUrls: false,
     exports: {

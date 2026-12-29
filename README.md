@@ -83,16 +83,19 @@ Where Playwright is installed they also open every page in a browser, on a phone
 and a desktop, light and dark, and check the accessibility rules. Elsewhere those
 tests skip. `SHOTS=<folder>` keeps the pictures.
 
-## Before anybody can reach it
+## How it goes online
 
-`cloudflare.config.ts` gives the Worker no route, no domain and no `workers.dev`
-address, so deploying it opens nothing. In this order:
+`cloudflare.config.ts` gives the Worker one address, `admin.shamwari.ai`, with no
+`workers.dev` address and no previews. **Deploying it opens it to anybody with a
+Mukoko account**, so the first deploy comes last:
 
-1. The Servers API change that opens the reads and changes to this Worker is live.
-2. A security review has passed.
-3. The owner says yes to opening it.
-4. `https://admin.shamwari.ai/callback` is added to the WorkOS application.
-5. The domain is added to `cloudflare.config.ts` and the Worker deployed.
+1. A security review has passed, and the owner has said yes. Both done, 2026-12-29.
+2. The Servers API changes that open the reads and the changes to this Worker are
+   live (nyuchi/nyuchi-servers-api#480 and #489).
+3. `https://admin.shamwari.ai/callback` is added to the WorkOS application.
+4. The Worker is deployed.
+
+Nothing in the app links here until the owner has tried it with a real account.
 
 ## Not here yet
 
