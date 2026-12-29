@@ -53,14 +53,29 @@ test("names and roles in words", () => {
 
 test("a family the person is not in is never the one chosen", () => {
   const mine = [
-    { id: "a", name: "A", kind: "family" as const, role: null },
-    { id: "b", name: "B", kind: "organization" as const, role: null },
+    {
+      id: "z",
+      name: "Z",
+      kind: "family" as const,
+      role: null,
+      pending: true,
+    },
+    { id: "a", name: "A", kind: "family" as const, role: null, pending: false },
+    {
+      id: "b",
+      name: "B",
+      kind: "organization" as const,
+      role: null,
+      pending: false,
+    },
   ];
+  // Not one somebody put them in and they have not agreed to.
   assert.equal(chosen(mine, null)?.id, "a");
+  assert.equal(chosen(mine.slice(0, 1), null)?.id, "z");
   assert.equal(chosen(mine, "b")?.id, "b");
   assert.equal(chosen(mine, "c"), null);
   assert.equal(chosen([], null), null);
-  assert.equal(at("/people", mine[1] ?? null), "/people?in=b");
+  assert.equal(at("/people", mine[2] ?? null), "/people?in=b");
 });
 
 test("back is always a page of this site", () => {

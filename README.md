@@ -40,11 +40,12 @@ It is not:
 One Worker, `shamwari-admin`, apart from the app: either can fail or be released
 without the other. It holds no database and no key to one.
 
-| Binding           | Used for                                                               |
-| ----------------- | ---------------------------------------------------------------------- |
-| `SERVERS_API`     | Families, organisations and who is in them (`nyuchi-servers-api-edge`) |
-| `GATEWAY`         | The person's own plan and usage (`shamwari-gateway`)                   |
-| `SESSION_REFRESH` | A Durable Object, so that two tabs never renew one sign-in twice       |
+| Binding           | Used for                                                                        |
+| ----------------- | ------------------------------------------------------------------------------- |
+| `SERVERS_API`     | Families, organisations and who is in them (`nyuchi-servers-api-edge`)          |
+| `GATEWAY`         | The person's own plan and usage (`shamwari-gateway`)                            |
+| `PAGE_LIMIT`      | 120 pages a minute for one person, so nobody uses up the calls everybody shares |
+| `SESSION_REFRESH` | A Durable Object, so that two tabs never renew one sign-in twice                |
 
 Every call carries the person's own sign-in and nothing else, so it can only
 answer for them. The binding tells the Servers API that this Worker is asking
@@ -57,7 +58,12 @@ and nobody needs it. The invited person sees the invitation here once they sign
 in with that address.
 
 Sign-in is WorkOS, with the same application as the account site. The browser
-holds one sealed cookie and never a token. `src/auth/session.ts` has the rules.
+holds one sealed cookie and never a token. The app seals its cookie with the same
+secret, so this site makes a key of its own from it: a cookie from one opens
+nothing on the other. `src/auth/session.ts` has the rules.
+
+A profile picture is shown only from `profile-images.mukoko.com`. From anywhere
+else, whoever set it would learn who looked, so the page shows initials.
 
 Pages are rendered on the server. A part that fails says so in its own place and
 leaves the rest of the page standing.

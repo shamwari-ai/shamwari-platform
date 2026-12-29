@@ -33,8 +33,12 @@ const rows = (page?.members ?? []).map((m): Record<string, Cell> => ({
   id: m.id,
   person: {
     person: true,
-    text: memberName(m) + (m.isMe ? " (you)" : ""),
-    sub: m.name && m.username ? `@${m.username}` : undefined,
+    text: memberName(m),
+    // "You" stands under the name, where nobody can write: a name is free text.
+    sub:
+      [m.isMe && "You", m.name && m.username && `@${m.username}`]
+        .filter(Boolean)
+        .join(", ") || undefined,
     avatar: m.avatarUrl,
   },
   role: roleName(m.role),

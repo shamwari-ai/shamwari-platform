@@ -6,9 +6,9 @@
 import { env } from "cloudflare:workers";
 import { defineMiddleware } from "astro:middleware";
 
-import { type Session, readSession } from "./auth/session.ts";
+import { type Session, jwtClaims, readSession } from "./auth/session.ts";
 import { depsOf, makePort } from "./auth/workos-port.ts";
-import { myWorkspaces } from "./lib/api.ts";
+import { PICTURES, myWorkspaces } from "./lib/api.ts";
 import { isCrossSitePost } from "./lib/origin.ts";
 import { THEME_COOKIE, parseTheme } from "./lib/preferences.ts";
 
@@ -40,7 +40,7 @@ function contentSecurityPolicy(): string {
   const nonce = btoa(
     String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))),
   );
-  return `default-src 'self'; script-src 'self' 'nonce-${nonce}'; style-src 'self'; img-src 'self' data: https:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`;
+  return `default-src 'self'; script-src 'self' 'nonce-${nonce}'; style-src 'self'; img-src 'self' data: ${PICTURES}; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`;
 }
 
 function finish(response: Response, setCookie: string | null): Response {
@@ -54,6 +54,20 @@ function finish(response: Response, setCookie: string | null): Response {
   out.headers.set("cache-control", "private, no-store");
   if (setCookie) out.headers.append("set-cookie", setCookie);
   return out;
+}
+
+/**
+ * One person can't use up the calls that all of Shamwari shares at the Servers
+ * API. If the counter itself fails, the page is served.
+ */
+async function isTooFast(token: string): Promise<boolean> {
+  const sid = jwtClaims(token)?.sid;
+  if (typeof sid !== "string") return false;
+  try {
+    return !(await env.PAGE_LIMIT.limit({ key: sid })).success;
+  } catch {
+    return false;
+  }
 }
 
 export const onRequest = defineMiddleware(async (context, next) => {
@@ -81,6 +95,15 @@ export const onRequest = defineMiddleware(async (context, next) => {
     return finish(await context.rewrite("/unavailable"), null);
   if (session.status === "out")
     return finish(context.redirect("/sign-in", 302), session.setCookie);
+
+  if (await isTooFast(session.token))
+    return finish(
+      new Response("Too many pages at once. Try again in a minute.", {
+        status: 429,
+        headers: { "retry-after": "60" },
+      }),
+      session.setCookie,
+    );
 
   locals.person = session.person;
   locals.token = session.token;

@@ -14,7 +14,13 @@ import {
 test("workspaces: only families and organisations with an id that is safe in an address", () => {
   const list = parseWorkspaces({
     workspaces: [
-      { id: "f1", name: "  ", entity_type: "family", role: "guardian" },
+      {
+        id: "f1",
+        name: "  ",
+        entity_type: "family",
+        role: "guardian",
+        pending: true,
+      },
       { id: "o1", name: "Library", entity_type: "organization" },
       { id: "../f2", name: "x", entity_type: "family" },
       { id: "p1", name: "x", entity_type: "person" },
@@ -22,23 +28,43 @@ test("workspaces: only families and organisations with an id that is safe in an 
     ],
   });
   assert.deepEqual(list, [
-    { id: "f1", name: "Unnamed family", kind: "family", role: "guardian" },
-    { id: "o1", name: "Library", kind: "organization", role: null },
+    {
+      id: "f1",
+      name: "Unnamed family",
+      kind: "family",
+      role: "guardian",
+      pending: true,
+    },
+    {
+      id: "o1",
+      name: "Library",
+      kind: "organization",
+      role: null,
+      pending: false,
+    },
   ]);
   assert.equal(parseWorkspaces({}), null);
 });
 
-test("members: a picture only over https, and no page after the last", () => {
+test("members: a picture only from our own store, and no page after the last", () => {
   const page = parseMembers({
     data: [
       { name: "A", avatar_url: "javascript:alert(1)", pending: "yes" },
-      { avatar_url: "https://img.test/a.png", is_me: true },
+      { avatar_url: "https://profile-images.mukoko.com/a.png", is_me: true },
+      { avatar_url: "https://img.test/a.png" },
+      { avatar_url: "https://me:pw@profile-images.mukoko.com.img.test/a" },
     ],
     next_offset: null,
   });
   assert.equal(page?.members[0]?.avatarUrl, null);
   assert.equal(page?.members[0]?.pending, false);
-  assert.equal(page?.members[1]?.avatarUrl, "https://img.test/a.png");
+  assert.equal(
+    page?.members[1]?.avatarUrl,
+    "https://profile-images.mukoko.com/a.png",
+  );
+  // Anywhere else would learn who opened the page.
+  assert.equal(page?.members[2]?.avatarUrl, null);
+  assert.equal(page?.members[3]?.avatarUrl, null);
   assert.equal(page?.next, null);
 });
 

@@ -11,14 +11,18 @@ import { makePort, type Port, type AuthEnv } from "./workos-port.ts";
  * object were evicted or restarted inside the reuse window and kept that only in memory, the
  * second tab would spend a dead token and be signed out. Only a hash of the old cookie is stored
  * as the key. The result holds the new sealed cookie (encrypted) and a 5-minute access token,
- * and is overwritten by the next refresh.
+ * and is deleted a minute later, when nobody can still need it.
  */
 export interface DurableStorageLike {
   get(key: string): Promise<unknown>;
   put(key: string, value: unknown): Promise<void>;
+  setAlarm(at: number): Promise<void>;
+  deleteAll(): Promise<void>;
 }
 
 const LAST = "last";
+/** Longer than the coordinator reuses a result for. */
+const KEEP_MS = 60_000;
 
 async function sha256Hex(text: string): Promise<string> {
   const d = await crypto.subtle.digest(
@@ -60,8 +64,15 @@ export class SessionRefresh {
     );
     const snap = this.coordinator.snapshot();
     // Only a success is worth keeping (the coordinator reuses nothing else).
-    if (snap && snap.result.status === "ok")
+    if (snap && snap.result.status === "ok") {
       await this.state.storage.put(LAST, snap);
+      await this.state.storage.setAlarm(Date.now() + KEEP_MS);
+    }
     return Response.json(result);
+  }
+
+  /** Nothing about a sign-in outlives its use here. */
+  async alarm(): Promise<void> {
+    await this.state.storage.deleteAll();
   }
 }

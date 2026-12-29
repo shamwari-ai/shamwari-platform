@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
+import { hkdfSync } from "node:crypto";
 import { after, afterEach, before, describe, test } from "node:test";
 
-import { Visitor, start } from "./stack.mjs";
+import { defaults, seal } from "iron-webcrypto";
+
+import { SECRET, Visitor, accessToken, start } from "./stack.mjs";
 
 let site;
 before(async () => {
@@ -162,6 +165,79 @@ describe("signing in", () => {
   });
 });
 
+describe("what the security review asked for", () => {
+  test("the app's cookie opens nothing here, though both start from one secret", async () => {
+    const key = Buffer.from(
+      hkdfSync("sha256", SECRET, "", "admin.shamwari.ai session cookie v1", 32),
+    ).toString("hex");
+    const session = {
+      accessToken: accessToken(),
+      refreshToken: "r",
+      user: { id: "user_tariro", email: "tariro@example.test" },
+    };
+    const open = async (password) => {
+      const v = new Visitor(site.base);
+      const sealed = await seal(
+        crypto,
+        session,
+        { id: "1", secret: password },
+        defaults,
+      );
+      v.jar.set(SESSION, `${sealed}~2`);
+      return (await v.go("/")).status;
+    };
+    assert.equal(await open(key), 200, "the control: our own key");
+    assert.equal(await open(SECRET), 302);
+  });
+
+  test("a picture kept elsewhere is never loaded, and nobody can pass for you", async () => {
+    const family = site.state.members["/v1/family/fam-moyo/members"];
+    family[1].avatar_url = "https://tracker.test/p.png";
+    family[1].name = "Tariro Moyo (you)";
+    family[2].avatar_url = "https://profile-images.mukoko.com/rudo.webp";
+    const v = await signedIn();
+    const r = await v.go("/people");
+    assert.doesNotMatch(r.text, /tracker\.test/);
+    assert.match(
+      r.text,
+      /src="https:\/\/profile-images\.mukoko\.com\/rudo\.webp"/,
+    );
+    assert.match(
+      r.headers.get("content-security-policy"),
+      /img-src 'self' data: https:\/\/profile-images\.mukoko\.com;/,
+    );
+    assert.equal(r.text.match(/You, @/g).length, 1);
+  });
+
+  test("WorkOS's keys are fetched once, not for every page", async () => {
+    const v = await signedIn();
+    await v.go("/");
+    site.calls.length = 0;
+    await v.go("/");
+    await v.go("/people");
+    assert.deepEqual(
+      site.calls.filter((c) => c.to === "workos").map((c) => c.path),
+      [],
+    );
+  });
+
+  test("one person can't use up what everybody shares", async () => {
+    site.state.claims = { sid: "session_fast" };
+    const v = await signedIn();
+    let last;
+    for (let i = 0; i < 130 && last?.status !== 429; i++)
+      last = await v.go("/usage");
+    assert.equal(last.status, 429);
+    assert.equal(last.headers.get("retry-after"), "60");
+    site.calls.length = 0;
+    await v.go("/");
+    assert.deepEqual(site.calls, []);
+    // Somebody else is not held up.
+    site.state.claims = { sid: "session_other" };
+    assert.equal((await (await signedIn()).go("/")).status, 200);
+  });
+});
+
 describe("what is asked for", () => {
   test("opening a page only reads, only with the person's own sign-in, and no other header of theirs", async () => {
     const v = await signedIn();
@@ -239,7 +315,7 @@ describe("the pages", () => {
     const v = await signedIn();
     const family = (await v.go("/people")).text;
     for (const words of [
-      "Tariro Moyo (you)",
+      "You, @tariro",
       "@farai",
       "Child",
       "Someone invited",

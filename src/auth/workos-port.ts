@@ -48,8 +48,43 @@ function reason(err: unknown): string {
     .slice(0, 200);
 }
 
-/** A missing setting is a fault (500), never a silent "signed out". */
+/**
+ * This site's own sealing key. The app seals its cookies with the same secret,
+ * so sealing with it as it is would make a cookie from either site work on the
+ * other, and a cookie from here must never open anybody's chats.
+ */
+async function sealingKey(secret: string): Promise<string> {
+  const text = (s: string) => new TextEncoder().encode(s);
+  const bits = await crypto.subtle.deriveBits(
+    {
+      name: "HKDF",
+      hash: "SHA-256",
+      salt: new Uint8Array(),
+      info: text("admin.shamwari.ai session cookie v1"),
+    },
+    await crypto.subtle.importKey("raw", text(secret), "HKDF", false, [
+      "deriveBits",
+    ]),
+    256,
+  );
+  return Array.from(new Uint8Array(bits), (b) =>
+    b.toString(16).padStart(2, "0"),
+  ).join("");
+}
+
+let made: Port | null = null;
+
+/**
+ * Made once for each running copy of the Worker, so that WorkOS's public keys
+ * are fetched once and not for every page. A missing setting is a fault (500),
+ * never a silent "signed out".
+ */
 export async function makePort(env: AuthEnv): Promise<Port> {
+  made ??= await buildPort(env);
+  return made;
+}
+
+async function buildPort(env: AuthEnv): Promise<Port> {
   const clientId = env.WORKOS_CLIENT_ID;
   const redirectUri = env.WORKOS_REDIRECT_URI;
   const [apiKey, cookiePassword] = await Promise.all([
@@ -63,7 +98,7 @@ export async function makePort(env: AuthEnv): Promise<Port> {
     (cookiePassword ?? "").length < 32
   )
     throw new Error("sign-in is not configured");
-  const password = cookiePassword as string;
+  const password = await sealingKey(cookiePassword as string);
   const um = new WorkOS(apiKey, { clientId }).userManagement;
   const load = (sealed: string) =>
     um.loadSealedSession({ sessionData: sealed, cookiePassword: password });

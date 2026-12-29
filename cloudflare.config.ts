@@ -39,6 +39,11 @@ export default defineConfig({
       }),
       // The person's own plan and usage: GET /v1/usage, with their own sign-in.
       GATEWAY: bindings.worker({ worker: "shamwari-gateway" }),
+      // Each person's pages, so that one can't use up what everybody shares.
+      PAGE_LIMIT: bindings.rateLimit({
+        namespace: "46001",
+        simple: { limit: 120, period: 60 },
+      }),
       // One instance per sign-in: a refresh token works once, so every renewal
       // passes through one place (src/auth/coordinator.ts).
       SESSION_REFRESH: bindings.durableObject({
@@ -48,7 +53,8 @@ export default defineConfig({
       // Public: the Mukoko Account application, the one every Mukoko app uses.
       WORKOS_CLIENT_ID: bindings.text("client_01KQBBSMQTSMTBN7HEC9KQBJC0"),
       WORKOS_REDIRECT_URI: bindings.text("https://admin.shamwari.ai/callback"),
-      // By name only: the shared Mukoko sign-in secrets the app already uses.
+      // By name only: the shared Mukoko sign-in secrets the app already uses. The
+      // cookie's own key is made from SESSION_SECRET (src/auth/workos-port.ts).
       WORKOS_API_KEY: bindings.secretsStoreSecret({
         storeId: "56f84bfa8a564c54a95dbf4f4b4281b4",
         secretName: "CONSOLE_WORKOS_API_KEY",

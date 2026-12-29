@@ -2,7 +2,10 @@
 
 declare module "cloudflare:workers" {
   export const env: import("./auth/workos-port.ts").AuthEnv &
-    import("./lib/api.ts").ApiEnv;
+    import("./lib/api.ts").ApiEnv & {
+      /** Counts one person's pages (cloudflare.config.ts). */
+      PAGE_LIMIT: { limit(of: { key: string }): Promise<{ success: boolean }> };
+    };
 }
 
 interface Request {

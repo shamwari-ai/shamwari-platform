@@ -15,7 +15,7 @@ import NotAMember from "../components/NotAMember.astro";
 import Said from "../components/Said.astro";
 import Trouble from "../components/Trouble.astro";
 import Admin from "../layouts/Admin.astro";
-import { invitesReceived, membersOf } from "../lib/api.ts";
+import { type Workspace, invitesReceived, membersOf } from "../lib/api.ts";
 import { IN, at, chosen } from "../lib/places.ts";
 import { ACCOUNT_SITE, KIND, isRefusal, roleName } from "../lib/words.ts";
 
@@ -39,6 +39,8 @@ const count = people?.ok
   : null;
 /** A first page that is full is "50 or more", never a total. */
 const shown = (n: number) => (count?.more ? `${n} or more` : n);
+const standing = (w: Workspace) =>
+  w.pending ? "You're invited. Not joined yet." : roleName(w.role);
 const groups = [
   { title: "Your families", list: mine.filter((w) => w.kind === "family") },
   {
@@ -128,7 +130,7 @@ if (workspaces.ok && asked && !workspace) Astro.response.status = 404;
           w.id === workspace?.id ? (
             <SettingsRow
               label={w.name}
-              description={roleName(w.role)}
+              description={standing(w)}
               icon={w.kind === "family" ? "heart" : "building"}
             >
               <Badge variant="secondary">Showing now</Badge>
@@ -136,7 +138,7 @@ if (workspaces.ok && asked && !workspace) Astro.response.status = 404;
           ) : (
             <SettingsRow
               label={w.name}
-              description={roleName(w.role)}
+              description={standing(w)}
               icon={w.kind === "family" ? "heart" : "building"}
               href={at("/", w)}
             />

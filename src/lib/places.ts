@@ -7,23 +7,25 @@ import type { Done } from "./words.ts";
 export const IN = "in";
 
 /**
- * The one asked for, or the first when none is. Null when the address names one
+ * The one asked for, or the first they have joined when none is. Null when the address names one
  * the person does not belong to: the page then says so, and nothing is asked.
  */
 export function chosen(
   mine: readonly Workspace[],
   asked: string | null,
 ): Workspace | null {
-  if (!asked) return mine[0] ?? null;
+  if (!asked) return mine.find((w) => !w.pending) ?? mine[0] ?? null;
   return mine.find((w) => w.id === asked) ?? null;
 }
 
 export const at = (path: string, w: Workspace | null): string =>
   w ? `${path}?${IN}=${encodeURIComponent(w.id)}` : path;
 
-/** Where a page of people starts: `?from=<offset>`. */
+/** Where a page of people starts: `?from=<offset>`, as far as the Servers API pages. */
 export const pageStart = (query: URLSearchParams): number =>
-  /^\d{1,6}$/.test(query.get("from") ?? "") ? Number(query.get("from")) : 0;
+  /^\d{1,5}$/.test(query.get("from") ?? "")
+    ? Math.min(Number(query.get("from")), 50_000)
+    : 0;
 
 /** Back to a page after a change, saying what was done. */
 export const after = (path: string, w: Workspace | null, done: Done): string =>

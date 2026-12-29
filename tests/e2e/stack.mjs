@@ -3,7 +3,7 @@
  * replaced: a fake WorkOS, Servers API and gateway. Nothing leaves this machine.
  * Every person and place here is made up.
  */
-import { createSign, generateKeyPairSync } from "node:crypto";
+import { createSign, generateKeyPairSync, randomUUID } from "node:crypto";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 
@@ -30,9 +30,10 @@ export function accessToken(claims = {}) {
   const body = `${b64({ alg: "RS256", kid: "k1", typ: "JWT" })}.${b64({
     iss: `https://api.workos.com/user_management/${CLIENT}`,
     sub: "user_tariro",
-    sid: "session_1",
+    sid: `session_${randomUUID()}`,
     client_id: CLIENT,
     iat: now,
+    auth_time: now,
     exp: now + 3600,
     ...claims,
   })}`;
@@ -59,7 +60,13 @@ const DEFAULTS = () => ({
       entity_type: "organization",
       role: "manager",
     },
-    { id: "fam-dube", name: "Dube", entity_type: "family", role: "member" },
+    {
+      id: "fam-dube",
+      name: "Dube",
+      entity_type: "family",
+      role: "member",
+      pending: true,
+    },
   ],
   members: {
     "/v1/family/fam-moyo/members": [
@@ -128,6 +135,9 @@ const DEFAULTS = () => ({
   claims: {},
   refresh: "ok",
 });
+
+/** The secret the Worker is given. The app seals its own cookies with it. */
+export const SECRET = "for-tests-only-and-at-least-32-characters";
 
 export async function start(port = 0) {
   const state = DEFAULTS();
@@ -246,7 +256,13 @@ export async function start(port = 0) {
             WORKOS_CLIENT_ID: CLIENT,
             WORKOS_REDIRECT_URI: "https://admin.shamwari.ai/callback",
             WORKOS_API_KEY: "test",
-            COOKIE_PASSWORD: "for-tests-only-and-at-least-32-characters",
+            COOKIE_PASSWORD: SECRET,
+          },
+          ratelimits: {
+            PAGE_LIMIT: {
+              namespace_id: "1",
+              simple: { limit: 120, period: 60 },
+            },
           },
           serviceBindings: { SERVERS_API: servers, GATEWAY: gateway },
           outboundService: workos,

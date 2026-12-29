@@ -185,7 +185,13 @@ export function signOut(
   waitUntil: (work: Promise<unknown>) => void,
 ): Response {
   const sealed = readCookie(req, SESSION_COOKIE);
-  if (sealed) waitUntil(port.revoke(sealed).catch(() => undefined));
+  if (sealed)
+    waitUntil(
+      port.revoke(sealed).catch(() =>
+        // Their cookie is gone, but a copy works until its token runs out.
+        console.error("sign-out: WorkOS did not end the session"),
+      ),
+    );
   const out = redirect("/sign-in", [endSession(), endState()]);
   // 303: the browser follows a form post with a GET.
   return new Response(null, { status: 303, headers: out.headers });

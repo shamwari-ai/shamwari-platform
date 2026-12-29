@@ -21,6 +21,8 @@ export interface Workspace {
   name: string;
   kind: "family" | "organization";
   role: string | null;
+  /** They were put in this family and have not agreed yet. */
+  pending: boolean;
 }
 export interface Member {
   /** Only on the rows this person may change, and their own. */
@@ -208,6 +210,7 @@ export function parseWorkspaces(body: unknown): Workspace[] | null {
       kind,
       name: text(item.name) ?? KIND_NAME[kind],
       role: text(item.role),
+      pending: item.pending === true,
     });
   }
   return mine;
@@ -222,7 +225,7 @@ export function parseMembers(body: unknown): MemberPage | null {
       id: safeId(m.id),
       name: text(m.name),
       username: text(m.username),
-      avatarUrl: httpsOnly(m.avatar_url),
+      avatarUrl: picture(m.avatar_url),
       role: text(m.role),
       pending: m.pending === true,
       isMe: m.is_me === true,
@@ -263,10 +266,17 @@ export const parseReceivedInvites = (body: unknown): ReceivedInvite[] | null =>
     to: text(row.entityName) ?? "An organisation",
   }));
 
-function httpsOnly(v: unknown): string | null {
+/**
+ * Where uploaded profile pictures are kept. A picture is a free address that its
+ * owner sets, so one from anywhere else would tell them who opened the page,
+ * from where and when. Those people show their initials.
+ */
+export const PICTURES = "https://profile-images.mukoko.com";
+
+function picture(v: unknown): string | null {
   const url = text(v);
-  return url && URL.canParse(url) && new URL(url).protocol === "https:"
-    ? url
+  return url && URL.canParse(url) && new URL(url).origin === PICTURES
+    ? new URL(url).href
     : null;
 }
 
