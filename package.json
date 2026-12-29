@@ -1,6 +1,6 @@
 {
   "name": "shamwari-admin",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "admin.shamwari.ai: where people see their families and organisations in Shamwari, and their plan and usage.",
   "type": "module",
@@ -16,8 +16,8 @@
     "test": "node --experimental-strip-types --no-warnings --test tests/unit/*.test.ts",
     "test:e2e": "node --test tests/e2e/*.test.mjs",
     "preview:stub": "node tests/e2e/serve.mjs",
-    "format": "prettier --write src tests astro.config.mjs cloudflare.config.ts tsconfig.json package.json .prettierrc",
-    "format:check": "prettier --check src tests astro.config.mjs cloudflare.config.ts tsconfig.json package.json .prettierrc",
+    "format": "prettier --write src tests astro.config.mjs cloudflare.config.ts vite.config.ts tsconfig.json package.json .prettierrc",
+    "format:check": "prettier --check src tests astro.config.mjs cloudflare.config.ts vite.config.ts tsconfig.json package.json .prettierrc",
     "deploy:check": "npm run build && cf deploy --prebuilt --dry-run"
   },
   "dependencies": {
