@@ -1,7 +1,8 @@
 /**
  * What this site asks for, and from whom. Every call goes over a service
  * binding with the person's own sign-in, so it can only ever answer for them.
- * Nothing here holds a key, and nothing here writes.
+ * Nothing here holds a key. What a role allows is decided by the Servers API on
+ * every call; the pages only leave out what it would refuse.
  */
 export interface Service {
   fetch(input: string, init?: RequestInit): Promise<Response>;
@@ -22,6 +23,8 @@ export interface Workspace {
   role: string | null;
 }
 export interface Member {
+  /** Only on the rows this person may change, and their own. */
+  id: string | null;
   name: string | null;
   username: string | null;
   avatarUrl: string | null;
@@ -34,7 +37,36 @@ export interface MemberPage {
   members: Member[];
   /** Where the next page starts. Null on the last one. */
   next: number | null;
+  /** The roles this person may give here. Empty for anybody who manages nobody. */
+  roles: string[];
 }
+/** An invitation nobody has answered yet. */
+export interface Invite {
+  id: string;
+  role: string | null;
+  expiresAt: string | null;
+}
+export interface SentInvite extends Invite {
+  email: string;
+}
+export interface ReceivedInvite extends Invite {
+  to: string;
+}
+/** A change is made, or it is not and this is why. */
+export type Refusal =
+  | Why
+  | "last-manager"
+  | "already-invited"
+  | "already-member"
+  | "not-an-email"
+  | "too-many"
+  | "ask-again"
+  | "needs-guardian"
+  | "own-invite"
+  | "confirm-email"
+  | "gone"
+  | "changed";
+export type Outcome = { ok: true } | { ok: false; why: Refusal };
 export type UsageWindow = "seven_hours" | "week" | "month";
 export interface Usage {
   /** Null when the gateway cannot tell which plan yet. */
@@ -87,12 +119,77 @@ async function get<T>(
   }
 }
 
+/** The Servers API's own codes. A code it adds later reads as its status does. */
+const REFUSALS: Record<string, Refusal> = {
+  last_founder: "last-manager",
+  last_manager: "last-manager",
+  last_manager_race: "changed",
+  already_invited: "already-invited",
+  already_member: "already-member",
+  invalid_email: "not-an-email",
+  too_many_open: "too-many",
+  rate_limited: "too-many",
+  inviter_lost_authority: "ask-again",
+  stale_invite: "ask-again",
+  guardian_consent_required: "needs-guardian",
+  own_invite: "own-invite",
+  email_not_verified: "confirm-email",
+};
+
+function refusalOf(status: number, code: unknown): Refusal {
+  if (typeof code === "string" && Object.hasOwn(REFUSALS, code))
+    return REFUSALS[code] as Refusal;
+  if (status === 401) return "signed-out";
+  if (status === 403) return "refused";
+  if (status === 404) return "gone";
+  if (status === 409) return "changed";
+  if (status === 429) return "too-many";
+  return "unavailable";
+}
+
+async function send(
+  env: ApiEnv,
+  token: string,
+  method: "POST" | "PATCH" | "DELETE",
+  path: string,
+  body?: Record<string, string>,
+): Promise<Outcome> {
+  try {
+    const res = await env.SERVERS_API.fetch(SERVERS + path, {
+      method,
+      headers: {
+        authorization: `Bearer ${token}`,
+        accept: "application/json",
+        ...(body && { "content-type": "application/json" }),
+      },
+      body: body && JSON.stringify(body),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (res.ok) {
+      // An invitation's answer holds its secret link: it is dropped here.
+      await res.body?.cancel();
+      return { ok: true };
+    }
+    const problem = record(await res.json().catch(() => null));
+    const why = refusalOf(res.status, problem.code);
+    if (why === "unavailable")
+      console.error("api: a change was not made", method, res.status);
+    return { ok: false, why };
+  } catch {
+    return { ok: false, why: "unavailable" };
+  }
+}
+
 const text = (v: unknown): string | null =>
   typeof v === "string" && v.trim() ? v : null;
 const record = (v: unknown): Record<string, unknown> =>
   v && typeof v === "object" ? (v as Record<string, unknown>) : {};
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
+const safeId = (v: unknown): string | null =>
+  typeof v === "string" && ID.test(v) ? v : null;
+const isRole = (v: unknown): v is string =>
+  typeof v === "string" && /^[a-z][a-z_-]{0,39}$/.test(v);
 const KIND_NAME = {
   family: "Unnamed family",
   organization: "Unnamed organisation",
@@ -117,10 +214,12 @@ export function parseWorkspaces(body: unknown): Workspace[] | null {
 }
 
 export function parseMembers(body: unknown): MemberPage | null {
-  const { data, next_offset: next } = record(body);
+  const { data, next_offset: next, roles } = record(body);
   if (!Array.isArray(data)) return null;
   return {
+    roles: Array.isArray(roles) ? roles.filter(isRole) : [],
     members: data.map(record).map((m) => ({
+      id: safeId(m.id),
       name: text(m.name),
       username: text(m.username),
       avatarUrl: httpsOnly(m.avatar_url),
@@ -131,6 +230,38 @@ export function parseMembers(body: unknown): MemberPage | null {
     next: typeof next === "number" && next > 0 ? next : null,
   };
 }
+
+function parseInvites<T>(
+  body: unknown,
+  who: (row: Record<string, unknown>) => T | null,
+): (Invite & T)[] | null {
+  const { data } = record(body);
+  if (!Array.isArray(data)) return null;
+  return data.map(record).flatMap((row) => {
+    const id = safeId(row._id);
+    const extra = who(row);
+    const expires = text(row.expiresAt);
+    if (!id || !extra || row.status !== "pending") return [];
+    return [
+      {
+        id,
+        role: text(row.membershipRole),
+        expiresAt:
+          expires && !Number.isNaN(Date.parse(expires)) ? expires : null,
+        ...extra,
+      },
+    ];
+  });
+}
+export const parseSentInvites = (body: unknown): SentInvite[] | null =>
+  parseInvites(body, (row) => {
+    const email = text(row.email);
+    return email ? { email } : null;
+  });
+export const parseReceivedInvites = (body: unknown): ReceivedInvite[] | null =>
+  parseInvites(body, (row) => ({
+    to: text(row.entityName) ?? "An organisation",
+  }));
 
 function httpsOnly(v: unknown): string | null {
   const url = text(v);
@@ -188,3 +319,84 @@ export const membersOf = (
 
 export const myUsage = (env: ApiEnv, token: string) =>
   get(env.GATEWAY, "https://gateway/v1/usage", token, parseUsage);
+
+type Place = Pick<Workspace, "kind" | "id">;
+const placePath = ({ kind, id }: Place) =>
+  `/v1/${kind}/${encodeURIComponent(id)}`;
+const memberPath = (place: Place, member: string) =>
+  `${placePath(place)}/members/${encodeURIComponent(member)}`;
+
+export const changeRole = (
+  env: ApiEnv,
+  token: string,
+  place: Place,
+  member: string,
+  role: string,
+) => send(env, token, "PATCH", memberPath(place, member), { role });
+
+/** Taking yourself out is leaving. */
+export const removeMember = (
+  env: ApiEnv,
+  token: string,
+  place: Place,
+  member: string,
+) => send(env, token, "DELETE", memberPath(place, member));
+
+export const joinFamily = (env: ApiEnv, token: string, family: string) =>
+  send(
+    env,
+    token,
+    "POST",
+    `${placePath({ kind: "family", id: family })}/accept`,
+  );
+
+const ORGANIZATION = "/v1/organization";
+
+export const invitesSent = (env: ApiEnv, token: string, id: string) =>
+  get(
+    env.SERVERS_API,
+    `${SERVERS}${ORGANIZATION}/${encodeURIComponent(id)}/invites`,
+    token,
+    parseSentInvites,
+  );
+
+export const invitesReceived = (env: ApiEnv, token: string) =>
+  get(
+    env.SERVERS_API,
+    `${SERVERS}${ORGANIZATION}/invites/mine`,
+    token,
+    parseReceivedInvites,
+  );
+
+export const invite = (
+  env: ApiEnv,
+  token: string,
+  id: string,
+  email: string,
+  role: string,
+) =>
+  send(
+    env,
+    token,
+    "POST",
+    `${ORGANIZATION}/${encodeURIComponent(id)}/invites`,
+    { email, role },
+  );
+
+export const cancelInvite = (
+  env: ApiEnv,
+  token: string,
+  id: string,
+  inviteId: string,
+) =>
+  send(
+    env,
+    token,
+    "DELETE",
+    `${ORGANIZATION}/${encodeURIComponent(id)}/invites/${encodeURIComponent(inviteId)}`,
+  );
+
+export const acceptInvite = (env: ApiEnv, token: string, inviteId: string) =>
+  send(env, token, "POST", `${ORGANIZATION}/invites/accept`, {
+    invite_id: inviteId,
+  });

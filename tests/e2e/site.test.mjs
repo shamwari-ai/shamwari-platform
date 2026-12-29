@@ -163,9 +163,16 @@ describe("signing in", () => {
 });
 
 describe("what is asked for", () => {
-  test("only reads, only with the person's own sign-in, and no other header of theirs", async () => {
+  test("opening a page only reads, only with the person's own sign-in, and no other header of theirs", async () => {
     const v = await signedIn();
-    for (const path of ["/", "/people", "/usage", "/?in=ent-library"])
+    for (const path of [
+      "/",
+      "/people",
+      "/people/change?in=fam-moyo&who=per-farai",
+      "/people/invite?in=ent-library",
+      "/usage",
+      "/?in=ent-library",
+    ])
       await v.go(path, {
         headers: { "x-nyuchi-person": "somebody-else", "x-api-key": "k" },
       });
@@ -196,10 +203,13 @@ describe("what is asked for", () => {
         const r = await v.go(`${page}?in=${encodeURIComponent(id)}`);
         assert.equal(r.status, 404, id);
         assert.match(r.text, /not in that family or organisation/);
-        assert.deepEqual(
-          site.calls.filter((c) => c.to !== "workos").map((c) => c.path),
-          ["/v1/workspaces"],
-        );
+        const asked = site.calls.filter((c) => c.to !== "workos");
+        // Neither names a family: both are about the person.
+        for (const { path } of asked)
+          assert.match(
+            path,
+            /^\/v1\/(workspaces|organization\/invites\/mine)$/,
+          );
       }
     }
   });
@@ -256,10 +266,7 @@ describe("the pages", () => {
 
   test("an invitation not accepted yet says where to accept it", async () => {
     const v = await signedIn();
-    assert.match(
-      (await v.go("/people?in=fam-dube")).text,
-      /once you accept the invitation/,
-    );
+    assert.match((await v.go("/people?in=fam-dube")).text, /Join this family/);
   });
 
   test("Usage: the plan, what is left, and nothing about what was asked", async () => {
@@ -311,6 +318,182 @@ describe("the pages", () => {
   });
 });
 
+describe("changes", () => {
+  const changes = () =>
+    site.calls.filter((c) => c.to === "servers" && c.method !== "GET");
+  const FARAI = "/people/change?in=fam-moyo&who=per-farai";
+  const INVITE = "/people/invite?in=ent-library";
+
+  test("a role: one call, on that person, and the page says it is done", async () => {
+    const v = await signedIn();
+    assert.match((await v.go(FARAI)).text, /Save role/);
+    const r = await v.go(FARAI, { form: { do: "role", role: "guardian" } });
+    assert.deepEqual(
+      [r.status, r.location],
+      [303, "/people?in=fam-moyo&done=role"],
+    );
+    const [c, ...more] = changes();
+    assert.equal(more.length, 0);
+    assert.deepEqual(
+      [c.method, c.path, c.body],
+      ["PATCH", "/v1/family/fam-moyo/members/per-farai", '{"role":"guardian"}'],
+    );
+    assert.match(c.authorization, /^Bearer eyJ/);
+    assert.match((await v.go(r.location)).text, /The role is changed/);
+  });
+
+  test("a role nobody offered is refused here, and never sent", async () => {
+    const v = await signedIn();
+    const r = await v.go(FARAI, { form: { do: "role", role: "owner" } });
+    assert.equal(r.status, 409);
+    assert.match(r.text, /Your role here doesn/);
+    assert.deepEqual(changes(), []);
+  });
+
+  test("taking somebody out, and leaving", async () => {
+    const v = await signedIn();
+    const out = await v.go(FARAI, { form: { do: "remove" } });
+    assert.equal(out.location, "/people?in=fam-moyo&done=removed");
+    const self = "/people/change?in=fam-moyo&who=per-tariro";
+    const page = (await v.go(self)).text;
+    assert.match(page, /Leave Moyo/);
+    assert.doesNotMatch(page, /Save role/);
+    assert.equal(
+      (await v.go(self, { form: { do: "remove" } })).location,
+      "/?done=left",
+    );
+    assert.deepEqual(
+      changes().map((c) => `${c.method} ${c.path}`),
+      [
+        "DELETE /v1/family/fam-moyo/members/per-farai",
+        "DELETE /v1/family/fam-moyo/members/per-tariro",
+      ],
+    );
+  });
+
+  test("the last who can manage it stays, and it says why", async () => {
+    const v = await signedIn();
+    site.state.refuse = [409, "last_manager"];
+    const r = await v.go(FARAI, { form: { do: "remove" } });
+    assert.equal(r.status, 409);
+    assert.match(r.text, /last person who can manage it/);
+  });
+
+  test("somebody who manages nobody is offered nothing but leaving", async () => {
+    site.state.roles = {};
+    for (const m of site.state.members["/v1/organization/ent-library/members"])
+      if (!m.is_me) m.id = null;
+    const v = await signedIn();
+    const people = (await v.go("/people?in=ent-library")).text;
+    assert.match(people, />\s*Leave\s*</);
+    assert.doesNotMatch(people, /Invite somebody|>\s*Change\s*</);
+    for (const path of [
+      "/people/change?in=ent-library&who=per-nyasha",
+      INVITE,
+    ]) {
+      assert.equal((await v.go(path)).status, 404, path);
+      await v.go(path, {
+        form: { do: "remove", email: "a@b.test", role: "member" },
+      });
+    }
+    assert.deepEqual(changes(), []);
+  });
+
+  test("inviting: the secret link in the answer reaches nobody", async () => {
+    const v = await signedIn();
+    const r = await v.go(INVITE, {
+      form: { email: " new@example.test ", role: "member" },
+    });
+    assert.equal(r.location, `${INVITE}&done=invited`);
+    assert.equal(
+      changes()[0].body,
+      '{"email":"new@example.test","role":"member"}',
+    );
+    const page = (await v.go(r.location)).text;
+    assert.match(page, /chipo@example\.test/);
+    assert.match(page, /No email is sent/);
+    assert.doesNotMatch(page + r.text, /secret-link-token/);
+  });
+
+  test("inviting: a mistake keeps what was typed", async () => {
+    const v = await signedIn();
+    const r = await v.go(INVITE, { form: { email: "nobody", role: "member" } });
+    assert.match(r.text, /value="nobody"/);
+    assert.match(r.text, /Enter a full email address/);
+    assert.deepEqual(changes(), []);
+    site.state.refuse = [409, "already_invited"];
+    assert.match(
+      (await v.go(INVITE, { form: { email: "a@b.test", role: "member" } }))
+        .text,
+      /already has an invitation/,
+    );
+  });
+
+  test("cancelling an invitation", async () => {
+    const v = await signedIn();
+    assert.equal(
+      (await v.go(INVITE, { form: { cancel: "inv-1" } })).location,
+      `${INVITE}&done=cancelled`,
+    );
+    assert.equal(
+      `${changes()[0].method} ${changes()[0].path}`,
+      "DELETE /v1/organization/ent-library/invites/inv-1",
+    );
+  });
+
+  test("saying yes: to an organisation and to a family", async () => {
+    const v = await signedIn();
+    assert.match((await v.go("/")).text, /Harare Choir/);
+    assert.equal(
+      (await v.go("/join", { form: { invite: "inv-9" } })).location,
+      "/?done=joined",
+    );
+    assert.equal(
+      (await v.go("/join", { form: { family: "fam-dube" } })).location,
+      "/?in=fam-dube&done=joined",
+    );
+    await v.go("/join", { form: { family: "fam-other" } });
+    assert.deepEqual(
+      changes().map((c) => `${c.path} ${c.body}`),
+      [
+        '/v1/organization/invites/accept {"invite_id":"inv-9"}',
+        "/v1/family/fam-dube/accept ",
+      ],
+    );
+    site.state.refuse = [403, "guardian_consent_required"];
+    const no = await v.go("/join", { form: { invite: "inv-9" } });
+    assert.match(
+      (await v.go(no.location)).text,
+      /guardian in your own family has to agree/,
+    );
+  });
+
+  test("no other site, and nobody signed out, can make one", async () => {
+    const v = await signedIn();
+    const paths = [FARAI, INVITE, "/join"];
+    const form = { do: "remove", cancel: "inv-1", invite: "inv-9" };
+    for (const path of paths) {
+      assert.equal(
+        (await v.go(path, { form, origin: "https://evil.test" })).status,
+        403,
+        path,
+      );
+      assert.equal(
+        (await new Visitor(site.base).go(path, { form })).location,
+        "/sign-in",
+        path,
+      );
+    }
+    assert.deepEqual(changes(), []);
+  });
+
+  test("words in the address are only ever our own", async () => {
+    const v = await signedIn();
+    const { text } = await v.go("/?done=You+have+won&refused=constructor");
+    assert.doesNotMatch(text, /You have won|role="alert"/);
+  });
+});
+
 describe("every answer", () => {
   test("is kept by nobody, framed by nobody, and allows only this site's own files", async () => {
     const v = await signedIn();
@@ -319,6 +502,7 @@ describe("every answer", () => {
       "/people",
       "/usage",
       "/sign-in",
+      "/people/invite?in=ent-library",
       "/auth/login",
       "/nothing-here",
     ]) {

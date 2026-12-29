@@ -5,6 +5,11 @@ declare module "cloudflare:workers" {
     import("./lib/api.ts").ApiEnv;
 }
 
+interface Request {
+  /** Where Cloudflare thinks the person is. Absent outside Cloudflare. */
+  readonly cf?: { readonly timezone?: string };
+}
+
 declare namespace App {
   interface Locals {
     cfContext: { waitUntil(work: Promise<unknown>): void };

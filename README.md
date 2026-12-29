@@ -16,11 +16,11 @@ The place a person goes to look after the families and organisations they
 belong to in Shamwari. It uses the shared frame every Bundu admin uses
 (`@bundu/ui`), with Shamwari's colour and mark.
 
-| Page     | What it shows                                                                 |
-| -------- | ----------------------------------------------------------------------------- |
-| Overview | Your families and organisations, your role in each, how many people are in it |
-| People   | Who is in it, their role, and who was invited and has not joined yet          |
-| Usage    | Your own plan, what is left of it, and which models answered                  |
+| Page     | What it shows                                                                                                                                 |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Overview | Your families and organisations, your role in each, how many people are in it, and invitations to say yes to                                  |
+| People   | Who is in it, their role, and who was invited and has not joined yet. As your role allows: change a role, take somebody out, invite, or leave |
+| Usage    | Your own plan, what is left of it, and which models answered                                                                                  |
 
 What it never shows is a chat. Only the person who wrote a chat can read it, and
 this site has no way to ask for one.
@@ -48,7 +48,13 @@ without the other. It holds no database and no key to one.
 
 Every call carries the person's own sign-in and nothing else, so it can only
 answer for them. The binding tells the Servers API that this Worker is asking
-(`props.caller`), and the Servers API opens only the reads above to it.
+(`props.caller`), and the Servers API opens only the routes in `src/lib/api.ts` to it.
+
+What a role allows is decided by the Servers API, on every call. It names the
+roles a person may give and the rows they may change, and the pages offer only
+those. An invitation answers with a secret link: this site never passes it on,
+and nobody needs it. The invited person sees the invitation here once they sign
+in with that address.
 
 Sign-in is WorkOS, with the same application as the account site. The browser
 holds one sealed cookie and never a token. `src/auth/session.ts` has the rules.
@@ -76,7 +82,7 @@ tests skip. `SHOTS=<folder>` keeps the pictures.
 `cloudflare.config.ts` gives the Worker no route, no domain and no `workers.dev`
 address, so deploying it opens nothing. In this order:
 
-1. The Servers API change that opens the three reads to this Worker is live.
+1. The Servers API change that opens the reads and changes to this Worker is live.
 2. A security review has passed.
 3. The owner says yes to opening it.
 4. `https://admin.shamwari.ai/callback` is added to the WorkOS application.
@@ -84,7 +90,7 @@ address, so deploying it opens nothing. In this order:
 
 ## Not here yet
 
-- Inviting people, changing roles and removing somebody. Until then People links
-  to the account site.
+- Adding somebody to a family. People links to the account site for that.
+- An email to somebody who is invited.
 - What a whole family or organisation has used. Shamwari counts per person.
 - Languages other than English.

@@ -33,6 +33,7 @@ test("what is left is never overstated, and never reads as used up early", () =>
 
 test("names and roles in words", () => {
   const nobody = {
+    id: null,
     name: null,
     username: null,
     avatarUrl: null,

@@ -10,18 +10,26 @@ import SettingsRow from "@bundu/ui/app/SettingsRow.astro";
 import StatTile from "@bundu/ui/app/StatTile.astro";
 import StatTiles from "@bundu/ui/app/StatTiles.astro";
 
+import Join from "../components/Join.astro";
 import NotAMember from "../components/NotAMember.astro";
+import Said from "../components/Said.astro";
 import Trouble from "../components/Trouble.astro";
 import Admin from "../layouts/Admin.astro";
-import { membersOf } from "../lib/api.ts";
+import { invitesReceived, membersOf } from "../lib/api.ts";
 import { IN, at, chosen } from "../lib/places.ts";
-import { ACCOUNT_SITE, KIND, THE_KIND, roleName } from "../lib/words.ts";
+import { ACCOUNT_SITE, KIND, isRefusal, roleName } from "../lib/words.ts";
 
 const { workspaces, token } = Astro.locals;
 const mine = workspaces.ok ? workspaces.data : [];
 const asked = Astro.url.searchParams.get(IN);
 const workspace = chosen(mine, asked);
-const people = workspace ? await membersOf(env, token, workspace) : null;
+const [people, invited] = await Promise.all([
+  workspace ? membersOf(env, token, workspace) : null,
+  invitesReceived(env, token),
+]);
+/** Left out when it can't be read: the page is not about it. */
+const invites = invited.ok ? invited.data : [];
+const refused = Astro.url.searchParams.get("refused");
 const count = people?.ok
   ? {
       joined: people.data.members.filter((m) => !m.pending).length,
@@ -52,6 +60,28 @@ if (workspaces.ok && asked && !workspace) Astro.response.status = 404;
       }
     />
 
+    <Said why={isRefusal(refused) ? refused : null} />
+
+    {invites.length > 0 && (
+      <SettingsGroup title="You are invited" rows>
+        {invites.map((i) => (
+          <SettingsRow
+            label={i.to}
+            description={`As ${roleName(i.role)}`}
+            icon="building"
+          >
+            <form method="post" action="/join">
+              <input type="hidden" name="invite" value={i.id} />
+              <Button type="submit" size="sm">
+                Join
+                <span class="sr-only"> {i.to}</span>
+              </Button>
+            </form>
+          </SettingsRow>
+        ))}
+      </SettingsGroup>
+    )}
+
     {!workspaces.ok ? (
       <Trouble
         why={workspaces.why}
@@ -80,13 +110,13 @@ if (workspaces.ok && asked && !workspace) Astro.response.status = 404;
             value={count && shown(count.invited)}
           />
         </StatTiles>
-        {people && !people.ok && (
-          <Trouble
-            why={people.why}
-            what="Who is in it"
-            refused={`You can see who is in this ${THE_KIND[workspace.kind]} once you accept the invitation in your Mukoko account.`}
-          />
-        )}
+        {people &&
+          !people.ok &&
+          (people.why === "refused" ? (
+            <Join workspace={workspace} />
+          ) : (
+            <Trouble why={people.why} what="Who is in it" refused="" />
+          ))}
       </>
     ) : (
       <NotAMember />

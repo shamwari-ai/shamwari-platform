@@ -1,0 +1,31 @@
+---
+/** Somebody was put in a family and has not agreed yet: they see nobody in it until they do. */
+import Button from "@bundu/ui/app/Button.astro";
+import EmptyState from "@bundu/ui/app/EmptyState.astro";
+
+import type { Workspace } from "../lib/api.ts";
+
+interface Props {
+  workspace: Workspace;
+}
+const { workspace } = Astro.props;
+---
+
+{workspace.kind === "family" ? (
+  <EmptyState
+    icon="heart"
+    title={`Join ${workspace.name}?`}
+    message="You see who is in this family once you say yes. They then see that you're in it, and never your chats."
+  >
+    <form method="post" action="/join">
+      <input type="hidden" name="family" value={workspace.id} />
+      <Button type="submit">Join this family</Button>
+    </form>
+  </EmptyState>
+) : (
+  <EmptyState
+    icon="users"
+    title="Not yours to see"
+    message="Your role doesn't show who is in this organisation."
+  />
+)}

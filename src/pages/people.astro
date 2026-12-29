@@ -1,24 +1,27 @@
 ---
-/** People: who is in one family or organisation. It shows; it does not change. */
+/** People: who is in one family or organisation. Changes are on the pages behind it. */
 import { env } from "cloudflare:workers";
 import Button from "@bundu/ui/app/Button.astro";
-import DataTable, { type Cell } from "@bundu/ui/app/DataTable.astro";
+import DataTable, {
+  type Cell,
+  type RowAction,
+} from "@bundu/ui/app/DataTable.astro";
 import EmptyState from "@bundu/ui/app/EmptyState.astro";
 import PageHeader from "@bundu/ui/app/PageHeader.astro";
 
+import Join from "../components/Join.astro";
 import NotAMember from "../components/NotAMember.astro";
+import Said from "../components/Said.astro";
 import Trouble from "../components/Trouble.astro";
 import Admin from "../layouts/Admin.astro";
 import { membersOf } from "../lib/api.ts";
-import { IN, at, chosen } from "../lib/places.ts";
-import { ACCOUNT_SITE, THE_KIND, memberName, roleName } from "../lib/words.ts";
+import { IN, at, chosen, pageStart } from "../lib/places.ts";
+import { ACCOUNT_SITE, memberName, roleName } from "../lib/words.ts";
 
 const { workspaces, token } = Astro.locals;
 const query = Astro.url.searchParams;
 const workspace = chosen(workspaces.ok ? workspaces.data : [], query.get(IN));
-const from = /^\d{1,6}$/.test(query.get("from") ?? "")
-  ? Number(query.get("from"))
-  : 0;
+const from = pageStart(query);
 const people = workspace ? await membersOf(env, token, workspace, from) : null;
 const page = people?.ok ? people.data : null;
 const columns = [
@@ -27,6 +30,7 @@ const columns = [
   { key: "status", label: "Status" },
 ];
 const rows = (page?.members ?? []).map((m): Record<string, Cell> => ({
+  id: m.id,
   person: {
     person: true,
     text: memberName(m) + (m.isMe ? " (you)" : ""),
@@ -38,6 +42,25 @@ const rows = (page?.members ?? []).map((m): Record<string, Cell> => ({
     ? { text: "Invited", tone: "warning" }
     : { text: "Joined", tone: "success" },
 }));
+const manages = !!page?.roles.length;
+/** The Servers API gives an id only where this person may change the row. */
+const actions = Object.fromEntries(
+  (page?.members ?? []).flatMap((m): [string, RowAction[]][] =>
+    m.id
+      ? [
+          [
+            m.id,
+            [
+              {
+                label: m.isMe ? "Leave" : "Change",
+                href: `${at("/people/change", workspace)}&who=${m.id}${from ? `&from=${from}` : ""}`,
+              },
+            ],
+          ],
+        ]
+      : [],
+  ),
+);
 const none = workspaces.ok && workspaces.data.length === 0;
 if (workspaces.ok && query.get(IN) && !workspace) Astro.response.status = 404;
 ---
@@ -48,16 +71,26 @@ if (workspaces.ok && query.get(IN) && !workspace) Astro.response.status = 404;
       title="People"
       description={
         workspace
-          ? `Who is in ${workspace.name}. Invite people and change roles in your Mukoko account.`
+          ? `Who is in ${workspace.name}`
           : "Who is in your family or organisation"
       }
     >
-      {workspace && (
-        <Button slot="actions" href={ACCOUNT_SITE} variant="outline">
-          Change people
+      {workspace && manages && (
+        <Button
+          slot="actions"
+          href={
+            workspace.kind === "organization"
+              ? at("/people/invite", workspace)
+              : ACCOUNT_SITE
+          }
+        >
+          {workspace.kind === "organization"
+            ? "Invite somebody"
+            : "Add somebody in your Mukoko account"}
         </Button>
       )}
     </PageHeader>
+    <Said />
 
     {!workspaces.ok ? (
       <Trouble
@@ -75,12 +108,10 @@ if (workspaces.ok && query.get(IN) && !workspace) Astro.response.status = 404;
       </EmptyState>
     ) : !workspace ? (
       <NotAMember />
+    ) : people && !people.ok && people.why === "refused" ? (
+      <Join workspace={workspace} />
     ) : people && !people.ok ? (
-      <Trouble
-        why={people.why}
-        what="Who is in it"
-        refused={`You can see who is in this ${THE_KIND[workspace.kind]} once you accept the invitation in your Mukoko account.`}
-      />
+      <Trouble why={people.why} what="Who is in it" refused="" />
     ) : rows.length === 0 ? (
       <EmptyState
         icon="users"
@@ -94,6 +125,8 @@ if (workspaces.ok && query.get(IN) && !workspace) Astro.response.status = 404;
         caption={`People in ${workspace.name}`}
         columns={columns}
         rows={rows}
+        rowKey="id"
+        actions={actions}
       />
     )}
     {workspace && page && (from > 0 || page.next !== null) && (

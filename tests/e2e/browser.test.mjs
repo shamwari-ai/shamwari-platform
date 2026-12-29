@@ -75,6 +75,8 @@ for (const size of Object.keys(SIZES))
         for (const [name, path] of [
           ["overview", "/"],
           ["people", "/people"],
+          ["change", "/people/change?in=fam-moyo&who=per-farai"],
+          ["invite", "/people/invite?in=ent-library"],
           ["usage", "/usage"],
           ["sign-in", "/sign-in"],
         ]) {

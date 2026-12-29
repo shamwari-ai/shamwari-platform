@@ -1,0 +1,16 @@
+---
+/** What a change came to, at the top of the page: done, or not and why. */
+import Alert from "@bundu/ui/app/Alert.astro";
+
+import type { Refusal } from "../lib/api.ts";
+import { NOT_CHANGED, doneText } from "../lib/words.ts";
+
+interface Props {
+  why?: Refusal | null;
+}
+const { why = null } = Astro.props;
+const done = why ? null : doneText(Astro.url.searchParams.get("done"));
+---
+
+{why && <Alert variant="destructive">{NOT_CHANGED[why]}</Alert>}
+{done && <Alert variant="success">{done}</Alert>}

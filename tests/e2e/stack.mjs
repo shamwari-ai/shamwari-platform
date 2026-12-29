@@ -40,6 +40,7 @@ export function accessToken(claims = {}) {
 }
 
 const member = (name, username, role, more = {}) => ({
+  id: username && `per-${username}`,
   name,
   username,
   avatar_url: null,
@@ -73,6 +74,31 @@ const DEFAULTS = () => ({
       member(null, null, "member"),
     ],
   },
+  /** What the viewer may give, by place. None: they manage nobody. */
+  roles: {
+    "fam-moyo": ["guardian", "parent", "child", "member"],
+    "ent-library": ["admin", "manager", "member"],
+  },
+  sent: [
+    {
+      _id: "inv-1",
+      email: "chipo@example.test",
+      membershipRole: "member",
+      status: "pending",
+      expiresAt: "2027-01-05T08:00:00Z",
+    },
+  ],
+  received: [
+    {
+      _id: "inv-9",
+      entityName: "Harare Choir",
+      membershipRole: "contributor",
+      status: "pending",
+      expiresAt: "2027-01-05T08:00:00Z",
+    },
+  ],
+  /** `[status, code]` that answers the next change. */
+  refuse: null,
   next: null,
   usage: {
     plan: "plus",
@@ -124,13 +150,33 @@ export async function start(port = 0) {
       ? new Response("{}", { status: state.status[path] })
       : Response.json(body);
 
-  const servers = (req) => {
+  const servers = async (req) => {
     const { pathname } = note("servers", req);
+    if (req.method !== "GET") {
+      calls.at(-1).body = await req.text();
+      if (state.refuse) {
+        const [status, code] = state.refuse;
+        return Response.json({ status, code, detail: "no" }, { status });
+      }
+      return Response.json({
+        data: {},
+        token: "secret-link-token",
+        delivery: "not_sent",
+      });
+    }
+    if (pathname === "/v1/organization/invites/mine")
+      return answer(pathname, { data: state.received });
+    if (/^\/v1\/organization\/[^/]+\/invites$/.test(pathname))
+      return answer(pathname, { data: state.sent });
     if (pathname === "/v1/workspaces")
       return answer(pathname, { workspaces: state.workspaces });
     const data = state.members[pathname];
     return data
-      ? answer(pathname, { data, next_offset: state.next })
+      ? answer(pathname, {
+          data,
+          next_offset: state.next,
+          roles: state.roles[pathname.split("/")[3]] ?? [],
+        })
       : new Response("{}", { status: 403 });
   };
   const gateway = (req) => {

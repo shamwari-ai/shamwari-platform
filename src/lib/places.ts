@@ -1,6 +1,7 @@
 import type { NavGroup } from "@bundu/ui/app/nav";
 
 import type { Workspace } from "./api.ts";
+import type { Done } from "./words.ts";
 
 /** The family or organisation a page is about: `?in=<id>`. */
 export const IN = "in";
@@ -20,6 +21,14 @@ export function chosen(
 export const at = (path: string, w: Workspace | null): string =>
   w ? `${path}?${IN}=${encodeURIComponent(w.id)}` : path;
 
+/** Where a page of people starts: `?from=<offset>`. */
+export const pageStart = (query: URLSearchParams): number =>
+  /^\d{1,6}$/.test(query.get("from") ?? "") ? Number(query.get("from")) : 0;
+
+/** Back to a page after a change, saying what was done. */
+export const after = (path: string, w: Workspace | null, done: Done): string =>
+  `${at(path, w)}${w ? "&" : "?"}done=${done}`;
+
 /** The side menu, the phone menu and quick search all come from this. */
 export function places(w: Workspace | null): NavGroup[] {
   return [
@@ -34,7 +43,7 @@ export function places(w: Workspace | null): NavGroup[] {
         {
           href: at("/people", w),
           label: "People",
-          description: "Who is in it",
+          description: "Who is in it, their roles, and invitations",
           icon: "users",
         },
         {
@@ -49,4 +58,4 @@ export function places(w: Workspace | null): NavGroup[] {
 }
 
 export const currentPlace = (path: string, w: Workspace | null): string =>
-  at(["/people", "/usage"].find((p) => path === p) ?? "/", w);
+  at(["/people", "/usage"].find((p) => path.startsWith(p)) ?? "/", w);

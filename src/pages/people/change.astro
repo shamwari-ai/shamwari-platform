@@ -1,0 +1,133 @@
+---
+/** One person: change their role, or take them out. For yourself: leave. */
+import { env } from "cloudflare:workers";
+import Button from "@bundu/ui/app/Button.astro";
+import EmptyState from "@bundu/ui/app/EmptyState.astro";
+import FormField from "@bundu/ui/app/FormField.astro";
+import FormLayout from "@bundu/ui/app/FormLayout.astro";
+import PageHeader from "@bundu/ui/app/PageHeader.astro";
+
+import Said from "../../components/Said.astro";
+import Admin from "../../layouts/Admin.astro";
+import {
+  type Refusal,
+  changeRole,
+  membersOf,
+  removeMember,
+} from "../../lib/api.ts";
+import { IN, after, at, chosen, pageStart } from "../../lib/places.ts";
+import { THE_KIND, memberName, roleName } from "../../lib/words.ts";
+
+const { workspaces, token } = Astro.locals;
+const query = Astro.url.searchParams;
+const workspace = query.has(IN)
+  ? chosen(workspaces.ok ? workspaces.data : [], query.get(IN))
+  : null;
+const people = workspace
+  ? await membersOf(env, token, workspace, pageStart(query))
+  : null;
+const who = query.get("who");
+const member =
+  (people?.ok && people.data.members.find((m) => m.id && m.id === who)) || null;
+const roles = people?.ok ? people.data.roles : [];
+const canGive = !!member && !member.isMe && roles.length > 0;
+let why: Refusal | null = null;
+
+if (Astro.request.method === "POST" && workspace && member?.id) {
+  const form = await Astro.request.formData();
+  const role = form.get("role");
+  if (form.get("do") === "role" && typeof role === "string") {
+    const out = roles.includes(role)
+      ? await changeRole(env, token, workspace, member.id, role)
+      : ({ ok: false, why: "refused" } as const);
+    if (out.ok) return Astro.redirect(after("/people", workspace, "role"), 303);
+    why = out.why;
+  } else if (form.get("do") === "remove") {
+    const out = await removeMember(env, token, workspace, member.id);
+    if (out.ok)
+      return Astro.redirect(
+        member.isMe
+          ? after("/", null, "left")
+          : after("/people", workspace, "removed"),
+        303,
+      );
+    why = out.why;
+  }
+  if (why) Astro.response.status = 409;
+} else if (!member) Astro.response.status = 404;
+const name = member ? memberName(member) : "";
+const kind = workspace ? THE_KIND[workspace.kind] : "";
+---
+
+<Admin title={member?.isMe ? "Leave" : "Change a person"} workspace={workspace}>
+  <div class="grid gap-6">
+    {!workspace || !member ? (
+      <EmptyState
+        icon="users"
+        title="Nobody to change here"
+        message="They may have left, or your role doesn't allow it."
+      >
+        <Button href={at("/people", workspace)}>See who is in it</Button>
+      </EmptyState>
+    ) : (
+      <>
+        <PageHeader
+          title={member.isMe ? `Leave ${workspace.name}` : name}
+          description={
+            member.isMe
+              ? `You are in this ${kind} as ${roleName(member.role)}`
+              : `${roleName(member.role)} in ${workspace.name}`
+          }
+        >
+          <Button
+            slot="actions"
+            href={at("/people", workspace)}
+            variant="outline"
+          >
+            Back to people
+          </Button>
+        </PageHeader>
+        <Said why={why} />
+        {canGive && (
+          <FormLayout id="role" title="Role">
+            <input type="hidden" name="do" value="role" />
+            <FormField
+              name="role"
+              label="Their role"
+              as="select"
+              value={roles.includes(member.role ?? "") ? member.role : null}
+              emptyOption={
+                roles.includes(member.role ?? "") ? undefined : "Choose a role"
+              }
+              options={roles.map((r) => ({ value: r, label: roleName(r) }))}
+              hint="It decides what they can change here. It never lets anybody read their chats."
+            />
+            <Button slot="actions" type="submit">
+              Save role
+            </Button>
+          </FormLayout>
+        )}
+        <FormLayout
+          id="remove"
+          title={
+            member.isMe
+              ? `Leave this ${kind}`
+              : `Take ${name} out of ${workspace.name}`
+          }
+        >
+          <p class="text-sm text-muted-foreground">
+            {member.isMe
+              ? "You won't see who is in it any more. Somebody in it has to invite you to come back."
+              : member.pending
+                ? "This takes back the invitation."
+                : "They won't see who is in it any more. Their account and their chats stay theirs."}
+          </p>
+          <input type="hidden" name="do" value="remove" />
+          <Button slot="actions" type="submit" variant="destructive">
+            {member.isMe ? "Leave" : `Take ${name} out`}
+          </Button>
+        </FormLayout>
+      </>
+    )}
+  </div>
+</Admin>
