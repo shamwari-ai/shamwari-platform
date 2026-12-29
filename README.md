@@ -97,6 +97,7 @@ address, so deploying it opens nothing. In this order:
 ## Not here yet
 
 - Adding somebody to a family. People links to the account site for that.
+- Saying no to a family. The account site has that.
 - An email to somebody who is invited.
 - What a whole family or organisation has used. Shamwari counts per person.
 - Languages other than English.

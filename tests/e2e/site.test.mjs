@@ -453,6 +453,15 @@ describe("changes", () => {
     const r = await v.go(FARAI, { form: { do: "remove" } });
     assert.equal(r.status, 409);
     assert.match(r.text, /last person who can manage it/);
+    // A family says it with a status and no code.
+    site.state.refuse = [400, undefined];
+    assert.match(
+      (await v.go(FARAI, { form: { do: "remove" } })).text,
+      /last person who can manage it/,
+    );
+    site.state.refuse = [403, undefined];
+    const no = await v.go("/join", { form: { family: "fam-dube" } });
+    assert.equal(no.location, "/?refused=needs-guardian");
   });
 
   test("somebody who manages nobody is offered nothing but leaving", async () => {

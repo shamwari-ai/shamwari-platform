@@ -138,9 +138,15 @@ const REFUSALS: Record<string, Refusal> = {
   email_not_verified: "confirm-email",
 };
 
-function refusalOf(status: number, code: unknown): Refusal {
+/** A family's refusals carry no code: its 400 is always about the last guardian. */
+function refusalOf(status: number, code: unknown, path: string): Refusal {
   if (typeof code === "string" && Object.hasOwn(REFUSALS, code))
     return REFUSALS[code] as Refusal;
+  if (path.startsWith("/v1/family/")) {
+    if (status === 400) return "last-manager";
+    // They were put in this family, so only a guardian of theirs can be missing.
+    if (status === 403 && path.endsWith("/accept")) return "needs-guardian";
+  }
   if (status === 401) return "signed-out";
   if (status === 403) return "refused";
   if (status === 404) return "gone";
@@ -173,7 +179,7 @@ async function send(
       return { ok: true };
     }
     const problem = record(await res.json().catch(() => null));
-    const why = refusalOf(res.status, problem.code);
+    const why = refusalOf(res.status, problem.code, path);
     if (why === "unavailable")
       console.error("api: a change was not made", method, res.status);
     return { ok: false, why };
