@@ -235,6 +235,9 @@ describe("what the security review asked for", () => {
     // Somebody else is not held up.
     site.state.claims = { sid: "session_other" };
     assert.equal((await (await signedIn()).go("/")).status, 200);
+    // A sign-in that names no session couldn't be counted, and isn't let in.
+    site.state.claims = { sid: undefined };
+    assert.equal((await (await signedIn()).go("/")).status, 302);
   });
 });
 
@@ -434,6 +437,11 @@ describe("changes", () => {
     const page = (await v.go(self)).text;
     assert.match(page, /Leave Moyo/);
     assert.doesNotMatch(page, /Save role/);
+    // The page offers no role for yourself, so a post of one is refused too.
+    assert.equal(
+      (await v.go(self, { form: { do: "role", role: "member" } })).status,
+      409,
+    );
     assert.equal(
       (await v.go(self, { form: { do: "remove" } })).location,
       "/?done=left",
@@ -445,6 +453,18 @@ describe("changes", () => {
         "DELETE /v1/family/fam-moyo/members/per-tariro",
       ],
     );
+  });
+
+  test("a child can't leave a family on their own", async () => {
+    const me = site.state.members["/v1/family/fam-moyo/members"][0];
+    me.role = "child";
+    const v = await signedIn();
+    assert.doesNotMatch((await v.go("/people")).text, />\s*Leave\s*</);
+    const r = await v.go("/people/change?in=fam-moyo&who=per-tariro", {
+      form: { do: "remove" },
+    });
+    assert.equal(r.status, 404);
+    assert.deepEqual(changes(), []);
   });
 
   test("the last who can manage it stays, and it says why", async () => {

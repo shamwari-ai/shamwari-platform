@@ -228,7 +228,8 @@ export function parseMembers(body: unknown): MemberPage | null {
   return {
     roles: Array.isArray(roles) ? roles.filter(isRole) : [],
     members: data.map(record).map((m) => ({
-      id: safeId(m.id),
+      // A child can't leave a family, which would shed their guardian's say.
+      id: m.is_me === true && m.role === "child" ? null : safeId(m.id),
       name: text(m.name),
       username: text(m.username),
       avatarUrl: picture(m.avatar_url),

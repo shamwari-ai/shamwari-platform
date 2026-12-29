@@ -16,11 +16,11 @@ The place a person goes to look after the families and organisations they
 belong to in Shamwari. It uses the shared frame every Bundu admin uses
 (`@bundu/ui`), with Shamwari's colour and mark.
 
-| Page     | What it shows                                                                                                                                 |
-| -------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| Overview | Your families and organisations, your role in each, how many people are in it, and invitations to say yes to                                  |
-| People   | Who is in it, their role, and who was invited and has not joined yet. As your role allows: change a role, take somebody out, invite, or leave |
-| Usage    | Your own plan, what is left of it, and which models answered                                                                                  |
+| Page     | What it shows                                                                                                                                                                                          |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Overview | Your families and organisations, your role in each, how many people are in it, and invitations to say yes to                                                                                           |
+| People   | Who is in it, their role, and who was invited and has not joined yet. As your role allows: change a role, take somebody out, invite, or leave. A child can't leave a family: a guardian takes them out |
+| Usage    | Your own plan, what is left of it, and which models answered                                                                                                                                           |
 
 What it never shows is a chat. Only the person who wrote a chat can read it, and
 this site has no way to ask for one.

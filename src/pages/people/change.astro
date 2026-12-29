@@ -37,9 +37,10 @@ if (Astro.request.method === "POST" && workspace && member?.id) {
   const form = await Astro.request.formData();
   const role = form.get("role");
   if (form.get("do") === "role" && typeof role === "string") {
-    const out = roles.includes(role)
-      ? await changeRole(env, token, workspace, member.id, role)
-      : ({ ok: false, why: "refused" } as const);
+    const out =
+      canGive && roles.includes(role)
+        ? await changeRole(env, token, workspace, member.id, role)
+        : ({ ok: false, why: "refused" } as const);
     if (out.ok) return Astro.redirect(after("/people", workspace, "role"), 303);
     why = out.why;
   } else if (form.get("do") === "remove") {
