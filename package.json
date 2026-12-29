@@ -1,0 +1,43 @@
+{
+  "name": "shamwari-admin",
+  "version": "0.1.0",
+  "private": true,
+  "description": "admin.shamwari.ai: where people see their families and organisations in Shamwari, and their plan and usage.",
+  "type": "module",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=22.23.4"
+  },
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "check": "astro check && npm test && npm run test:e2e",
+    "check:types": "astro check",
+    "test": "node --experimental-strip-types --no-warnings --test tests/unit/*.test.ts",
+    "test:e2e": "node --test tests/e2e/*.test.mjs",
+    "preview:stub": "node tests/e2e/serve.mjs",
+    "format": "prettier --write src tests astro.config.mjs cloudflare.config.ts tsconfig.json package.json .prettierrc",
+    "format:check": "prettier --check src tests astro.config.mjs cloudflare.config.ts tsconfig.json package.json .prettierrc",
+    "deploy:check": "npm run build && cf deploy --prebuilt --dry-run"
+  },
+  "dependencies": {
+    "@bundu/ui": "^2.6.0",
+    "@fontsource-variable/noto-sans": "^5.3.1",
+    "@fontsource-variable/noto-serif": "^5.3.1",
+    "@workos-inc/node": "^12.6.0",
+    "astro": "^7.5.4"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "@astrojs/cloudflare": "^15.0.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^26.6.12",
+    "axe-core": "^4.14.1",
+    "cf": "^1.2.0",
+    "miniflare": "^5.20261217.1",
+    "prettier": "^3.10.3",
+    "prettier-plugin-astro": "^1.1.2",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^6.0.3"
+  }
+}

@@ -1,0 +1,23 @@
+---
+/** A page with one thing to say, outside the signed-in frame. */
+import Mark from "../components/Mark.astro";
+import Base from "./Base.astro";
+
+interface Props {
+  title: string;
+}
+const { title } = Astro.props;
+---
+
+<Base title={title}>
+  <main
+    id="main"
+    class="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-6 px-6 py-12"
+  >
+    <Mark name />
+    <div class="grid gap-3">
+      <h1 class="text-h3 font-semibold">{title}</h1>
+      <slot />
+    </div>
+  </main>
+</Base>

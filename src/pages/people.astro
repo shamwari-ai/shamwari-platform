@@ -1,0 +1,117 @@
+---
+/** People: who is in one family or organisation. It shows; it does not change. */
+import { env } from "cloudflare:workers";
+import Button from "@bundu/ui/app/Button.astro";
+import DataTable, { type Cell } from "@bundu/ui/app/DataTable.astro";
+import EmptyState from "@bundu/ui/app/EmptyState.astro";
+import PageHeader from "@bundu/ui/app/PageHeader.astro";
+
+import NotAMember from "../components/NotAMember.astro";
+import Trouble from "../components/Trouble.astro";
+import Admin from "../layouts/Admin.astro";
+import { membersOf } from "../lib/api.ts";
+import { IN, at, chosen } from "../lib/places.ts";
+import { ACCOUNT_SITE, THE_KIND, memberName, roleName } from "../lib/words.ts";
+
+const { workspaces, token } = Astro.locals;
+const query = Astro.url.searchParams;
+const workspace = chosen(workspaces.ok ? workspaces.data : [], query.get(IN));
+const from = /^\d{1,6}$/.test(query.get("from") ?? "")
+  ? Number(query.get("from"))
+  : 0;
+const people = workspace ? await membersOf(env, token, workspace, from) : null;
+const page = people?.ok ? people.data : null;
+const columns = [
+  { key: "person", label: "Person" },
+  { key: "role", label: "Role" },
+  { key: "status", label: "Status" },
+];
+const rows = (page?.members ?? []).map((m): Record<string, Cell> => ({
+  person: {
+    person: true,
+    text: memberName(m) + (m.isMe ? " (you)" : ""),
+    sub: m.name && m.username ? `@${m.username}` : undefined,
+    avatar: m.avatarUrl,
+  },
+  role: roleName(m.role),
+  status: m.pending
+    ? { text: "Invited", tone: "warning" }
+    : { text: "Joined", tone: "success" },
+}));
+const none = workspaces.ok && workspaces.data.length === 0;
+if (workspaces.ok && query.get(IN) && !workspace) Astro.response.status = 404;
+---
+
+<Admin title="People" workspace={workspace}>
+  <div class="grid gap-6">
+    <PageHeader
+      title="People"
+      description={
+        workspace
+          ? `Who is in ${workspace.name}. Invite people and change roles in your Mukoko account.`
+          : "Who is in your family or organisation"
+      }
+    >
+      {workspace && (
+        <Button slot="actions" href={ACCOUNT_SITE} variant="outline">
+          Change people
+        </Button>
+      )}
+    </PageHeader>
+
+    {!workspaces.ok ? (
+      <Trouble
+        why={workspaces.why}
+        what="Your families and organisations"
+        refused="Your Mukoko account isn't open here. Check it in your Mukoko account."
+      />
+    ) : none ? (
+      <EmptyState
+        icon="users"
+        title="Nobody to show yet"
+        message="You're not in a family or organisation. Start one in your Mukoko account."
+      >
+        <Button href={ACCOUNT_SITE}>Open your Mukoko account</Button>
+      </EmptyState>
+    ) : !workspace ? (
+      <NotAMember />
+    ) : people && !people.ok ? (
+      <Trouble
+        why={people.why}
+        what="Who is in it"
+        refused={`You can see who is in this ${THE_KIND[workspace.kind]} once you accept the invitation in your Mukoko account.`}
+      />
+    ) : rows.length === 0 ? (
+      <EmptyState
+        icon="users"
+        title="Nobody on this page"
+        message="Go back to the start of the list."
+      >
+        <Button href={at("/people", workspace)}>See everyone</Button>
+      </EmptyState>
+    ) : (
+      <DataTable
+        caption={`People in ${workspace.name}`}
+        columns={columns}
+        rows={rows}
+      />
+    )}
+    {workspace && page && (from > 0 || page.next !== null) && (
+      <nav aria-label="Pages of people" class="flex flex-wrap gap-2">
+        {from > 0 && (
+          <Button href={at("/people", workspace)} variant="outline">
+            Back to the start
+          </Button>
+        )}
+        {page.next !== null && (
+          <Button
+            href={`${at("/people", workspace)}&from=${page.next}`}
+            variant="outline"
+          >
+            Show more people
+          </Button>
+        )}
+      </nav>
+    )}
+  </div>
+</Admin>

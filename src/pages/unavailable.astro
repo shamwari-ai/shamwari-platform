@@ -1,0 +1,18 @@
+---
+import Button from "@bundu/ui/app/Button.astro";
+
+import Plain from "../layouts/Plain.astro";
+
+Astro.response.status = 503;
+Astro.response.headers.set("retry-after", "10");
+---
+
+<Plain title="We can't check your sign-in just now">
+  <p class="text-body text-muted-foreground">
+    This is our fault, not yours. You're still signed in. Please try again in a
+    moment.
+  </p>
+  <Button href="/" fullWidth>
+    Try again
+  </Button>
+</Plain>

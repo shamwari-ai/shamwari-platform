@@ -1,0 +1,123 @@
+---
+/** Overview: the families and organisations a person belongs to, and one of them in short. */
+import { env } from "cloudflare:workers";
+import Badge from "@bundu/ui/app/Badge.astro";
+import Button from "@bundu/ui/app/Button.astro";
+import EmptyState from "@bundu/ui/app/EmptyState.astro";
+import PageHeader from "@bundu/ui/app/PageHeader.astro";
+import SettingsGroup from "@bundu/ui/app/SettingsGroup.astro";
+import SettingsRow from "@bundu/ui/app/SettingsRow.astro";
+import StatTile from "@bundu/ui/app/StatTile.astro";
+import StatTiles from "@bundu/ui/app/StatTiles.astro";
+
+import NotAMember from "../components/NotAMember.astro";
+import Trouble from "../components/Trouble.astro";
+import Admin from "../layouts/Admin.astro";
+import { membersOf } from "../lib/api.ts";
+import { IN, at, chosen } from "../lib/places.ts";
+import { ACCOUNT_SITE, KIND, THE_KIND, roleName } from "../lib/words.ts";
+
+const { workspaces, token } = Astro.locals;
+const mine = workspaces.ok ? workspaces.data : [];
+const asked = Astro.url.searchParams.get(IN);
+const workspace = chosen(mine, asked);
+const people = workspace ? await membersOf(env, token, workspace) : null;
+const count = people?.ok
+  ? {
+      joined: people.data.members.filter((m) => !m.pending).length,
+      invited: people.data.members.filter((m) => m.pending).length,
+      more: people.data.next !== null,
+    }
+  : null;
+/** A first page that is full is "50 or more", never a total. */
+const shown = (n: number) => (count?.more ? `${n} or more` : n);
+const groups = [
+  { title: "Your families", list: mine.filter((w) => w.kind === "family") },
+  {
+    title: "Your organisations",
+    list: mine.filter((w) => w.kind === "organization"),
+  },
+].filter((g) => g.list.length > 0);
+if (workspaces.ok && asked && !workspace) Astro.response.status = 404;
+---
+
+<Admin title="Overview" workspace={workspace}>
+  <div class="grid gap-6">
+    <PageHeader
+      title={workspace?.name ?? "Overview"}
+      description={
+        workspace
+          ? `${KIND[workspace.kind]} in Shamwari`
+          : "Your families and organisations in Shamwari"
+      }
+    />
+
+    {!workspaces.ok ? (
+      <Trouble
+        why={workspaces.why}
+        what="Your families and organisations"
+        refused="Your Mukoko account isn't open here. Check it in your Mukoko account."
+      />
+    ) : mine.length === 0 ? (
+      <EmptyState
+        icon="users"
+        title="You're not in a family or organisation yet"
+        message="Start one, or accept an invitation, in your Mukoko account. It then shows here."
+      >
+        <Button href={ACCOUNT_SITE}>Open your Mukoko account</Button>
+      </EmptyState>
+    ) : workspace ? (
+      <>
+        <StatTiles label={`${workspace.name} in short`} columns={3}>
+          <StatTile label="Your role" value={roleName(workspace.role)} />
+          <StatTile
+            label="People"
+            value={count && shown(count.joined)}
+            href={at("/people", workspace)}
+          />
+          <StatTile
+            label="Invited, not joined yet"
+            value={count && shown(count.invited)}
+          />
+        </StatTiles>
+        {people && !people.ok && (
+          <Trouble
+            why={people.why}
+            what="Who is in it"
+            refused={`You can see who is in this ${THE_KIND[workspace.kind]} once you accept the invitation in your Mukoko account.`}
+          />
+        )}
+      </>
+    ) : (
+      <NotAMember />
+    )}
+
+    {groups.map((g) => (
+      <SettingsGroup title={g.title} rows>
+        {g.list.map((w) =>
+          w.id === workspace?.id ? (
+            <SettingsRow
+              label={w.name}
+              description={roleName(w.role)}
+              icon={w.kind === "family" ? "heart" : "building"}
+            >
+              <Badge variant="secondary">Showing now</Badge>
+            </SettingsRow>
+          ) : (
+            <SettingsRow
+              label={w.name}
+              description={roleName(w.role)}
+              icon={w.kind === "family" ? "heart" : "building"}
+              href={at("/", w)}
+            />
+          ),
+        )}
+      </SettingsGroup>
+    ))}
+
+    <p class="max-w-prose text-body-sm text-muted-foreground">
+      Nobody here can read your chats. Only the person who wrote a chat can open
+      it.
+    </p>
+  </div>
+</Admin>

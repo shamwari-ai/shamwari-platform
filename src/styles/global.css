@@ -1,0 +1,67 @@
+/*
+ * Tailwind over the Mzizi tokens from @bundu/ui, with Shamwari's brand last.
+ * No colour, size or space is written here: each is a token.
+ */
+@import "tailwindcss";
+@import "./fonts.css";
+@import "@bundu/ui/styles/theme.css";
+@import "@bundu/ui/styles/globals.css";
+@import "@bundu/ui/styles/color-scheme.css";
+@import "@bundu/ui/styles/brand-shamwari.css";
+/* The rows and groups of Profile and Settings. globals.css does not carry them. */
+@import "@bundu/ui/styles/pattern/mzizi-profile.css";
+@source "../../node_modules/@bundu/ui/src";
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+@layer base {
+  td {
+    overflow-wrap: break-word;
+  }
+}
+
+/*
+ * Words on Shamwari's blue stay white in the dark, as they are in the light and
+ * in the app: the dark theme's near-black ink on it is 3.5 to 1, too faint.
+ * TODO(mzizi): belongs in brand-shamwari.css of @bundu/ui.
+ */
+:root:root:root {
+  --primary-foreground: var(--color-white);
+}
+
+/* How much is used: the app's own bar. TODO(mzizi): @bundu/ui has no Progress. */
+progress {
+  appearance: none;
+  block-size: calc(var(--spacing) * 2);
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--muted);
+}
+progress::-webkit-progress-bar {
+  background: var(--muted);
+}
+progress::-webkit-progress-value {
+  background: var(--primary);
+}
+progress::-moz-progress-bar {
+  background: var(--primary);
+}
+@media (forced-colors: active) {
+  progress {
+    appearance: auto;
+  }
+}
+
+/*
+ * Shamwari's mark is one shape, drawn in the brand's ink, as in the app.
+ * TODO(mzizi): BrandMark has no Shamwari; use it once it does.
+ */
+[data-slot="shamwari-mark"] {
+  display: inline-block;
+  flex: none;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  background: var(--primary);
+  mask: url("/shamwari-mark.png") center / contain no-repeat;
+  forced-color-adjust: none;
+}
