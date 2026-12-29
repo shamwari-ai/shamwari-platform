@@ -1,0 +1,105 @@
+---
+/** Usage: the signed-in person's own plan and what is left of it. Amounts only, never what was asked. */
+import { env } from "cloudflare:workers";
+import PageHeader from "@bundu/ui/app/PageHeader.astro";
+import SettingsGroup from "@bundu/ui/app/SettingsGroup.astro";
+import SettingsRow from "@bundu/ui/app/SettingsRow.astro";
+
+import Trouble from "../components/Trouble.astro";
+import Admin from "../layouts/Admin.astro";
+import { myUsage } from "../lib/api.ts";
+import { IN, chosen } from "../lib/places.ts";
+import {
+  WINDOW,
+  modelName,
+  percentUsed,
+  planName,
+  whatIsLeft,
+  when,
+} from "../lib/words.ts";
+
+const { workspaces, token } = Astro.locals;
+const workspace = chosen(
+  workspaces.ok ? workspaces.data : [],
+  Astro.url.searchParams.get(IN),
+);
+const usage = await myUsage(env, token);
+const timeZone = (Astro.request as Request & { cf?: { timezone?: string } }).cf
+  ?.timezone;
+const restarts = (iso: string | null) =>
+  iso
+    ? `Starts again ${when(iso, timeZone)}`
+    : "Starts with your next question";
+---
+
+<Admin title="Usage" workspace={workspace}>
+  <div class="grid gap-6">
+    <PageHeader
+      title="Plan and usage"
+      description="Your own plan, and what you have left. Totals for a whole family or organisation come later."
+    />
+    {!usage.ok ? (
+      <Trouble
+        why={usage.why}
+        what="Your usage"
+        refused="There is no plan to show for this account yet."
+      />
+    ) : (
+      <>
+        <SettingsGroup title="Your plan" rows>
+          {usage.data.plan ? (
+            <SettingsRow
+              label={planName(usage.data.plan)}
+              description="It covers every Mukoko app, Shamwari included."
+              icon="badge-check"
+            />
+          ) : (
+            <SettingsRow
+              label="Not known yet"
+              description="These are the amounts in the Free plan. Plus and Pro include more. Nothing stops yet if you go past them."
+              icon="info"
+            />
+          )}
+        </SettingsGroup>
+        <SettingsGroup title="What you have left" rows>
+          {usage.data.windows.map((w) => (
+            <SettingsRow
+              label={WINDOW[w.window]}
+              description={whatIsLeft(w)}
+              note={restarts(w.resetsAt)}
+            >
+              <span class="grid justify-items-end gap-1 text-caption text-muted-foreground">
+                <progress
+                  class="w-28 sm:w-48"
+                  max="100"
+                  value={percentUsed(w)}
+                  aria-label={`${WINDOW[w.window]}, used`}
+                />
+                <span>{percentUsed(w)}% used</span>
+              </span>
+            </SettingsRow>
+          ))}
+        </SettingsGroup>
+        <SettingsGroup title="This month, by model" rows>
+          {usage.data.models.length === 0 ? (
+            <SettingsRow label="No answers yet this month" />
+          ) : (
+            usage.data.models.map((m) => (
+              <SettingsRow label={modelName(m.model)}>
+                <span class="text-body-sm tabular-nums">
+                  {m.answers.toLocaleString("en-GB")}{" "}
+                  {m.answers === 1 ? "answer" : "answers"}
+                </span>
+              </SettingsRow>
+            ))
+          )}
+        </SettingsGroup>
+        <p class="max-w-prose text-body-sm text-muted-foreground">
+          Long questions and long answers use more. Weeks start on Monday and
+          months on the 1st, at midnight in Harare. We count amounts only, never
+          what you asked.
+        </p>
+      </>
+    )}
+  </div>
+</Admin>

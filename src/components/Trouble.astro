@@ -1,0 +1,44 @@
+---
+/** Why a section has nothing to show, and what to do. The rest of the page stands. */
+import Button from "@bundu/ui/app/Button.astro";
+import StateMessage from "@bundu/ui/app/StateMessage.astro";
+
+import type { Why } from "../lib/api.ts";
+
+interface Props {
+  why: Why;
+  /** What could not be shown, to start a sentence: "Your usage". */
+  what: string;
+  /** What to say when the person is not allowed to see it. */
+  refused: string;
+}
+const { why, what, refused } = Astro.props;
+---
+
+{why === "signed-out" ? (
+  <StateMessage
+    kind="unavailable"
+    title="Please sign in again"
+    message={`${what} can't be shown because your sign-in has ended.`}
+  >
+    <Button href="/auth/login" variant="outline" class="mt-3">
+      Sign in
+    </Button>
+  </StateMessage>
+) : why === "refused" ? (
+  <StateMessage kind="empty" title="Not yours to see" message={refused} />
+) : (
+  <StateMessage
+    kind="unavailable"
+    title="This didn't load"
+    message={`${what} can't be shown just now. Nothing has been changed or lost.`}
+  >
+    <Button
+      href={Astro.url.pathname + Astro.url.search}
+      variant="outline"
+      class="mt-3"
+    >
+      Try again
+    </Button>
+  </StateMessage>
+)}

@@ -1,0 +1,173 @@
+---
+/** Invitations to an organisation: send one, see the open ones, cancel one. */
+import { env } from "cloudflare:workers";
+import Button from "@bundu/ui/app/Button.astro";
+import DataTable, { type RowAction } from "@bundu/ui/app/DataTable.astro";
+import EmptyState from "@bundu/ui/app/EmptyState.astro";
+import FormField from "@bundu/ui/app/FormField.astro";
+import FormLayout from "@bundu/ui/app/FormLayout.astro";
+import PageHeader from "@bundu/ui/app/PageHeader.astro";
+
+import Said from "../../components/Said.astro";
+import Trouble from "../../components/Trouble.astro";
+import Admin from "../../layouts/Admin.astro";
+import {
+  type Refusal,
+  cancelInvite,
+  invite,
+  invitesSent,
+  membersOf,
+} from "../../lib/api.ts";
+import { IN, after, at, chosen } from "../../lib/places.ts";
+import { roleName, when } from "../../lib/words.ts";
+
+const { workspaces, token } = Astro.locals;
+const query = Astro.url.searchParams;
+const asked = query.has(IN)
+  ? chosen(workspaces.ok ? workspaces.data : [], query.get(IN))
+  : null;
+const workspace = asked?.kind === "organization" ? asked : null;
+const people = workspace ? await membersOf(env, token, workspace) : null;
+const roles = people?.ok ? people.data.roles : [];
+const text = (form: FormData, name: string) => {
+  const value = form.get(name);
+  return typeof value === "string" ? value.trim() : "";
+};
+let why: Refusal | null = null;
+let typed = { email: "", role: "" };
+
+if (Astro.request.method === "POST" && workspace && roles.length > 0) {
+  const form = await Astro.request.formData();
+  const cancel = text(form, "cancel");
+  if (cancel) {
+    const out = await cancelInvite(env, token, workspace.id, cancel);
+    if (out.ok)
+      return Astro.redirect(
+        after("/people/invite", workspace, "cancelled"),
+        303,
+      );
+    why = out.why;
+  } else {
+    typed = { email: text(form, "email"), role: text(form, "role") };
+    const out = !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(typed.email)
+      ? ({ ok: false, why: "not-an-email" } as const)
+      : !roles.includes(typed.role)
+        ? ({ ok: false, why: "refused" } as const)
+        : await invite(env, token, workspace.id, typed.email, typed.role);
+    if (out.ok)
+      return Astro.redirect(after("/people/invite", workspace, "invited"), 303);
+    why = out.why;
+  }
+  Astro.response.status = 409;
+} else if (roles.length === 0) Astro.response.status = 404;
+
+const open =
+  workspace && roles.length > 0
+    ? await invitesSent(env, token, workspace.id)
+    : null;
+const timeZone = Astro.request.cf?.timezone;
+const invites = open?.ok ? open.data : [];
+const actions: Record<string, RowAction[]> = Object.fromEntries(
+  invites.map((i) => [
+    i.id,
+    [
+      {
+        label: "Cancel",
+        action: at("/people/invite", workspace),
+        fields: { cancel: i.id },
+        destructive: true,
+      },
+    ],
+  ]),
+);
+const emailError = why === "not-an-email";
+---
+
+<Admin title="Invitations" workspace={asked}>
+  <div class="grid gap-6">
+    {!workspace || roles.length === 0 ? (
+      <EmptyState
+        icon="users"
+        title="You can't invite people here"
+        message="Only those who manage an organisation can."
+      >
+        <Button href={at("/people", asked)}>See who is in it</Button>
+      </EmptyState>
+    ) : (
+      <>
+        <PageHeader
+          title="Invitations"
+          description={`Ask somebody to join ${workspace.name}`}
+        >
+          <Button
+            slot="actions"
+            href={at("/people", workspace)}
+            variant="outline"
+          >
+            Back to people
+          </Button>
+        </PageHeader>
+        <Said why={emailError ? null : why} />
+        <FormLayout
+          id="invite"
+          title="Invite somebody"
+          description="No email is sent. Tell them, and they will see the invitation here when they sign in with this address."
+        >
+          <FormField
+            name="email"
+            type="email"
+            label="Their email address"
+            value={typed.email}
+            error={
+              emailError
+                ? "Enter a full email address, such as name@example.com."
+                : null
+            }
+            autocomplete="off"
+            maxlength={254}
+            required
+          />
+          <FormField
+            name="role"
+            label="Their role"
+            as="select"
+            value={
+              typed.role || (roles.includes("member") ? "member" : roles[0])
+            }
+            options={roles.map((r) => ({ value: r, label: roleName(r) }))}
+          />
+          <Button slot="actions" type="submit">
+            Invite
+          </Button>
+        </FormLayout>
+        {open && !open.ok ? (
+          <Trouble
+            why={open.why}
+            what="The open invitations"
+            refused="Only those who manage it can see its invitations."
+          />
+        ) : (
+          invites.length > 0 && (
+            <DataTable
+              caption="Not answered yet"
+              showCaption
+              columns={[
+                { key: "email", label: "Email address" },
+                { key: "role", label: "Role" },
+                { key: "until", label: "Works until" },
+              ]}
+              rows={invites.map((i) => ({
+                id: i.id,
+                email: i.email,
+                role: roleName(i.role),
+                until: i.expiresAt ? when(i.expiresAt, timeZone) : null,
+              }))}
+              rowKey="id"
+              actions={actions}
+            />
+          )
+        )}
+      </>
+    )}
+  </div>
+</Admin>

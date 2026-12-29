@@ -1,0 +1,26 @@
+---
+import Alert from "@bundu/ui/app/Alert.astro";
+import Button from "@bundu/ui/app/Button.astro";
+
+import Plain from "../layouts/Plain.astro";
+
+const failed = Astro.url.searchParams.has("failed");
+---
+
+<Plain title="Your families and organisations in Shamwari">
+  <p class="text-body text-muted-foreground">
+    See who is in your family or organisation, your role in it, and how much of
+    your plan is left.
+  </p>
+  {failed && (
+    <Alert variant="destructive" title="You're not signed in yet">
+      <p>The sign-in didn't finish. Please try again.</p>
+    </Alert>
+  )}
+  <Button href="/auth/login" size="lg" fullWidth>
+    Sign in with Mukoko
+  </Button>
+  <p class="text-caption text-muted-foreground">
+    It's the same account you use for Shamwari. Your password stays with Mukoko.
+  </p>
+</Plain>

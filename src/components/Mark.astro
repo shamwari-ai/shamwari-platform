@@ -1,0 +1,17 @@
+---
+/**
+ * Shamwari's mark, and its name beside it when asked. The space
+ * after the name keeps it apart from what follows, for a screen reader.
+ */
+interface Props {
+  name?: boolean;
+}
+const { name = false } = Astro.props;
+---
+
+<span class="inline-flex min-w-0 items-center gap-2">
+  <span data-slot="shamwari-mark" aria-hidden="true"></span>
+  {name && (
+    <span class="truncate font-serif text-h6 font-semibold">Shamwari </span>
+  )}
+</span>

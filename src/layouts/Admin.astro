@@ -1,0 +1,174 @@
+---
+/**
+ * The one signed-in frame, all of it @bundu/ui's own: the side menu with the
+ * family or organisation being looked at, quick search, the header with its
+ * three icons, and the phone menu. Pages put only their content inside.
+ */
+import Icon from "@bundu/ui/Icon.astro";
+import AccountPanel from "@bundu/ui/app/AccountPanel.astro";
+import AppShell from "@bundu/ui/app/AppShell.astro";
+import BottomNav from "@bundu/ui/app/BottomNav.astro";
+import Button from "@bundu/ui/app/Button.astro";
+import CommandPalette from "@bundu/ui/app/CommandPalette.astro";
+import Header from "@bundu/ui/app/Header.astro";
+import QuickSearch from "@bundu/ui/app/QuickSearch.astro";
+import SideNav from "@bundu/ui/app/SideNav.astro";
+import WorkspaceSwitcher from "@bundu/ui/app/WorkspaceSwitcher.astro";
+import type { NavGroup } from "@bundu/ui/app/nav";
+
+import Mark from "../components/Mark.astro";
+import type { Workspace } from "../lib/api.ts";
+import { at, currentPlace, places } from "../lib/places.ts";
+import { SIDEBAR_COOKIE, type Theme } from "../lib/preferences.ts";
+import { ACCOUNT_SITE, APP, KIND } from "../lib/words.ts";
+import Base from "./Base.astro";
+
+interface Props {
+  title: string;
+  /** The family or organisation the page is about. */
+  workspace: Workspace | null;
+}
+const { title, workspace } = Astro.props;
+const { person, workspaces, theme } = Astro.locals;
+const path = Astro.url.pathname;
+const mine = workspaces.ok ? workspaces.data : [];
+const groups = places(workspace);
+const current = currentPlace(path, workspace);
+const collapsed = Astro.cookies.get(SIDEBAR_COOKIE)?.value === "collapsed";
+/** Quick search also finds the other families and organisations. */
+const findable: NavGroup[] = [
+  ...groups,
+  {
+    label: "Families and organisations",
+    items: mine.map((w) => ({
+      href: at("/", w),
+      label: w.name,
+      description: KIND[w.kind],
+      icon: w.kind === "family" ? "heart" : "building",
+    })),
+  },
+];
+const themes: { value: Theme; label: string }[] = [
+  { value: "system", label: "Match my device" },
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+];
+const links = [
+  { label: "Your Mukoko account", href: ACCOUNT_SITE, icon: "user" },
+  { label: "Open Shamwari", href: APP, icon: "message" },
+] as const;
+---
+
+<Base title={title}>
+  <AppShell
+    id="admin"
+    navLabel="Navigation"
+    persist={SIDEBAR_COOKIE}
+    accent="sodalite"
+  >
+    <WorkspaceSwitcher
+      slot="workspace"
+      name={workspace?.name ?? "Admin"}
+      label="Switch family or organisation. Shamwari"
+      href="/"
+      workspaces={mine.map((w) => ({
+        name: w.name,
+        note: KIND[w.kind],
+        href: at(["/", "/people"].includes(path) ? path : "/", w),
+        current: w.id === workspace?.id,
+      }))}
+    >
+      <Mark slot="mark" name />
+    </WorkspaceSwitcher>
+    <QuickSearch slot="search" target="admin-search" />
+    <SideNav
+      slot="nav"
+      groups={groups}
+      current={current}
+      label="Admin"
+      idPrefix="admin-nav"
+    />
+
+    <Header
+      slot="header"
+      appName="Shamwari admin"
+      shortName="Shamwari"
+      homeHref={at("/", workspace)}
+      shellId="admin"
+      collapsed={collapsed}
+      icons={{
+        search: { label: "Search", popovertarget: "admin-search" },
+        action: { label: "Open Shamwari", icon: "message", href: APP },
+        profile: {
+          label: `Account menu for ${person?.name ?? person?.email ?? "you"}`,
+          popovertarget: "account-panel",
+        },
+      }}
+    >
+      <Mark slot="logo" />
+    </Header>
+
+    <slot />
+
+    <AccountPanel
+      slot="overlay"
+      id="account-panel"
+      name={person?.name}
+      email={person?.email}
+      signOutAction="/auth/logout"
+    >
+      <ul role="list" class="-mx-2 mb-2 border-b border-border pb-2">
+        {links.map((l) => (
+          <li>
+            <a
+              href={l.href}
+              class="flex min-h-control-sm items-center gap-2 rounded-sm px-2 text-body-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-touch-min"
+            >
+              <Icon name={l.icon} class="h-4 w-4 text-muted-foreground" />
+              {l.label}
+            </a>
+          </li>
+        ))}
+      </ul>
+      <form method="post" action="/preferences/theme">
+        <fieldset>
+          <legend class="mb-1 text-caption font-medium text-muted-foreground">
+            Appearance
+          </legend>
+          <input type="hidden" name="back" value={path + Astro.url.search} />
+          <div class="grid">
+            {themes.map((t) => (
+              <label class="flex min-h-control-sm cursor-pointer items-center gap-2 rounded-sm px-2 text-body-sm hover:bg-muted pointer-coarse:min-h-touch-min">
+                <input
+                  type="radio"
+                  name="theme"
+                  value={t.value}
+                  checked={theme === t.value}
+                  class="h-4 w-4 accent-current"
+                />
+                {t.label}
+              </label>
+            ))}
+          </div>
+          <Button
+            type="submit"
+            variant="outline"
+            size="sm"
+            fullWidth
+            class="mt-2"
+          >
+            Save appearance
+          </Button>
+        </fieldset>
+      </form>
+    </AccountPanel>
+    <BottomNav slot="overlay" items={groups[0].items} current={current} />
+    <CommandPalette
+      slot="overlay"
+      id="admin-search"
+      groups={findable}
+      label="Search"
+      placeholder="Search pages, families and organisations"
+    />
+  </AppShell>
+</Base>

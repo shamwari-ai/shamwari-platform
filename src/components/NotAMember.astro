@@ -1,0 +1,13 @@
+---
+/** The address names a family or organisation the person is not in, or one that does not exist. */
+import Button from "@bundu/ui/app/Button.astro";
+import EmptyState from "@bundu/ui/app/EmptyState.astro";
+---
+
+<EmptyState
+  icon="users"
+  title="You're not in that family or organisation"
+  message="It may have been removed, or you may have left it."
+>
+  <Button href="/">See yours</Button>
+</EmptyState>

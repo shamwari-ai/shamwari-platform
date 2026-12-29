@@ -1,97 +1,106 @@
 # Shamwari Platform
 
-> The customer console — API key issuance, revocation, usage and billing. Astro SSR on Cloudflare Workers.
+> Where people see and manage their families and organisations in Shamwari. Astro on Cloudflare Workers.
 
 [![CI](https://github.com/shamwari-ai/shamwari-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/shamwari-ai/shamwari-platform/actions/workflows/ci.yml)
-[![Lint](https://github.com/shamwari-ai/shamwari-platform/actions/workflows/lint.yml/badge.svg)](https://github.com/shamwari-ai/shamwari-platform/actions/workflows/lint.yml)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://www.apache.org/licenses/LICENSE-2.0)
 ![Astro](https://img.shields.io/badge/Astro-BC52EE?style=flat-square&logo=astro&logoColor=white)
 
-**Status:** not started | **Planned address:** `platform.shamwari.ai` | **API it will consume:** [`shamwari-core`](https://github.com/shamwari-ai/shamwari-core)
+**Status:** built, not released | **Address:** `admin.shamwari.ai` (nothing answers there yet)
 
 ---
 
 ## What it is
 
-Nothing is implemented here yet. This repo was scaffolded fresh rather than
-extracted from the monorepo — unlike
-[`shamwari-gateway`](https://github.com/shamwari-ai/shamwari-gateway),
-[`shamwari-web`](https://github.com/shamwari-ai/shamwari-web) and
-[`shamwari-core`](https://github.com/shamwari-ai/shamwari-core), there is no
-existing code to lift out.
+The place a person goes to look after the families and organisations they
+belong to in Shamwari. It uses the shared frame every Bundu admin uses
+(`@bundu/ui`), with Shamwari's colour and mark.
 
-When it exists, it is the console a Shamwari Cloud customer logs into: issue an
-API key, revoke one, see what it has cost.
+| Page     | What it shows                                                                                                                                                                                          |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Overview | Your families and organisations, your role in each, how many people are in it, and invitations to say yes to                                                                                           |
+| People   | Who is in it, their role, and who was invited and has not joined yet. As your role allows: change a role, take somebody out, invite, or leave. A child can't leave a family: a guardian takes them out |
+| Usage    | Your own plan, what is left of it, and which models answered                                                                                                                                           |
 
-## `platform.shamwari.ai` already answers, and it is not this
+What it never shows is a chat. Only the person who wrote a chat can read it, and
+this site has no way to ask for one.
 
-The name resolves, and a request to it returns `200` — but from **Vercel**,
-serving a Next.js app, not from Cloudflare Workers and not from this repo. It
-is the same stale pre-pivot Vercel project described in
-[`shamwari-web`](https://github.com/shamwari-ai/shamwari-web)'s README.
+It is not:
 
-Do not read that `200` as the console being live, and do not point this repo
-at that project. Retiring it is part of the work, not a detail to discover
-during the first deploy.
+- **the account site.** Password, sign-in methods, devices and sessions stay on
+  [identity.mukoko.com](https://identity.mukoko.com).
+- **the Nyuchi console.** What Nyuchi staff look after behind the app belongs in
+  `nyuchi-platform`, not here.
+- **the API key console** this repository was first planned to be. One public
+  API product for every app is being planned separately. `platform.shamwari.ai`
+  still answers from an old Vercel project that is not this one.
 
-## Blocked on three Core endpoints
+## How it runs
 
-The console needs three endpoints that `shamwari-core` does not serve yet:
+One Worker, `shamwari-admin`, apart from the app: either can fail or be released
+without the other. It holds no database and no key to one.
 
-| Endpoint                | Status      |
-| ----------------------- | ----------- |
-| Key issuance            | **missing** |
-| Key revocation          | **missing** |
-| Per-key usage breakdown | **missing** |
+| Binding           | Used for                                                                        |
+| ----------------- | ------------------------------------------------------------------------------- |
+| `SERVERS_API`     | Families, organisations and who is in them (`nyuchi-servers-api-edge`)          |
+| `GATEWAY`         | The person's own plan and usage (`shamwari-gateway`)                            |
+| `PAGE_LIMIT`      | 120 pages a minute for one person, so nobody uses up the calls everybody shares |
+| `SESSION_REFRESH` | A Durable Object, so that two tabs never renew one sign-in twice                |
 
-`POST /auth/verify`, `GET /rollup` and `GET /guardrails` already exist and
-cover the rest. Per `docs/repo-split.md`, these three should be added to Core
-_before_ work here starts, not discovered mid-build.
+Every call carries the person's own sign-in and nothing else, so it can only
+answer for them. The binding tells the Servers API that this Worker is asking
+(`props.caller`), and the Servers API opens only the routes in `src/lib/api.ts` to it.
 
-## Scope
+What a role allows is decided by the Servers API, on every call. It names the
+roles a person may give and the rows they may change, and the pages offer only
+those. An invitation answers with a secret link: this site never passes it on,
+and nobody needs it. The invited person sees the invitation here once they sign
+in with that address.
 
-It shows `platform`-scope data about a customer's own account — never
-`personal`-scope pod data. That places it outside rule 1 entirely, which makes
-it the most straightforward of the planned repos to build correctly.
+Sign-in is WorkOS, with the same application as the account site. The browser
+holds one sealed cookie and never a token. The app seals its cookie with the same
+secret, so this site makes a key of its own from it: a cookie from one opens
+nothing on the other. `src/auth/session.ts` has the rules.
 
-Rust is not warranted here: a console rendering tables of someone else's
-aggregates has no CPU-bound work. Rust is kept for
-[`shamwari-sandbox`](https://github.com/shamwari-ai/shamwari-sandbox), where
-it earns its place.
+A profile picture is shown only from `profile-images.mukoko.com`. From anywhere
+else, whoever set it would learn who looked, so the page shows initials.
 
-## Conventions
+Pages are rendered on the server. A part that fails says so in its own place and
+leaves the rest of the page standing.
 
-- **Astro, not Hono.** Hono is the gateway's routing library for an API with
-  no pages; Astro owns page routing and layout here. They are not
-  interchangeable — see "What not to do" in `docs/repo-split.md`.
-- **SSR, unlike the apex site.** `shamwari.ai` is Astro static output with no
-  bindings and no secrets. A console cannot be, so this repo is the one Astro
-  surface that will hold a deployable server runtime.
-- `licenseClass` is a cross-cutting invariant. The canonical statement of what
-  its values mean lives in the umbrella repo's `CLAUDE.md` — link to it, don't
-  restate it here.
+## Working on it
 
-## Ecosystem
+```bash
+npm ci
+npm run build         # the Worker, in .cloudflare/output
+npm run check         # types, unit tests, then the built Worker with fakes behind it
+npm run preview:stub  # the built site on this machine, with made-up people
+npm run format
+```
 
-- [`shamwari`](https://github.com/shamwari-ai/shamwari) — the umbrella:
-  architecture, the applied-migration log, repo index
-- [`shamwari-core`](https://github.com/shamwari-ai/shamwari-core) — the API
-  this console will consume
-- [`docs`](https://github.com/shamwari-ai/docs) — public documentation at
-  [docs.shamwari.ai](https://docs.shamwari.ai)
-- [Org standards](https://github.com/shamwari-ai/.github/blob/main/ORG_STANDARDS.md)
+The end-to-end tests run the Worker that `npm run build` made, so build first.
+Where Playwright is installed they also open every page in a browser, on a phone
+and a desktop, light and dark, and check the accessibility rules. Elsewhere those
+tests skip. `SHOTS=<folder>` keeps the pictures.
 
-## Contributing
+## How it goes online
 
-See the org's
-[CONTRIBUTING.md](https://github.com/shamwari-ai/.github/blob/main/CONTRIBUTING.md),
-[SECURITY.md](https://github.com/shamwari-ai/.github/blob/main/SECURITY.md) and
-[CODE_OF_CONDUCT.md](https://github.com/shamwari-ai/.github/blob/main/CODE_OF_CONDUCT.md).
+`cloudflare.config.ts` gives the Worker one address, `admin.shamwari.ai`, with no
+`workers.dev` address and no previews. **Deploying it opens it to anybody with a
+Mukoko account**, so the first deploy comes last:
 
-## Licence
+1. A security review has passed, and the owner has said yes. Both done, 2026-12-29.
+2. The Servers API changes that open the reads and the changes to this Worker are
+   live (nyuchi/nyuchi-servers-api#480 and #489).
+3. `https://admin.shamwari.ai/callback` is added to the WorkOS application.
+4. The Worker is deployed.
 
-Licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0)
-— see `LICENSE` and `NOTICE`.
+Nothing in the app links here until the owner has tried it with a real account.
 
-© Bundu Foundation. Shamwari is Bundu Foundation IP, sold commercially under
-Nyuchi Africa.
+## Not here yet
+
+- Adding somebody to a family. People links to the account site for that.
+- Saying no to a family. The account site has that.
+- An email to somebody who is invited.
+- What a whole family or organisation has used. Shamwari counts per person.
+- Languages other than English.

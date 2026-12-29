@@ -19,10 +19,10 @@ jobs:
   secrets:
     uses: shamwari-ai/.github/.github/workflows/reusable-gitleaks.yml@main
 
-  # Uncomment when package.json and check.mjs land. astro check covers types
-  # and MDX; check.mjs covers what it cannot — dead links and assets, colours
-  # with no base :root token, stray client JS, the size budget, and the
-  # language-discipline rules.
-  #
-  # build:
-  #   uses: shamwari-ai/.github/.github/workflows/reusable-ci-astro-npm.yml@main
+  # `npm run check` is the types, the unit tests, and the built Worker run
+  # against a fake WorkOS, Servers API and gateway. The browser tests in it skip
+  # themselves where there is no Playwright, as here: run them before a release.
+  build:
+    uses: shamwari-ai/.github/.github/workflows/reusable-ci-astro-npm.yml@main
+    with:
+      node-version: "24"

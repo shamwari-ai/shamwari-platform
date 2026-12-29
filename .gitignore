@@ -36,3 +36,6 @@ pnpm-debug.log*
 .vscode/*
 !.vscode/extensions.json
 *.swp
+
+# cloudflare build output
+.cloudflare/
