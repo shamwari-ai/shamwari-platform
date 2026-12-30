@@ -12,10 +12,18 @@ updates:
 
   - package-ecosystem: npm
     directory: "/"
+    # First-party UI releases should not wait a week behind Mzizi.
     schedule:
-      interval: weekly
+      interval: daily
     cooldown:
       default-days: 7
+      exclude:
+        - "@bundu/*"
+        - "@nyuchi/mzizi-*"
     groups:
+      first-party-minor-and-patch:
+        applies-to: version-updates
+        patterns: ["@bundu/*", "@nyuchi/mzizi-*"]
+        update-types: ["minor", "patch"]
       minor-and-patch:
         update-types: ["minor", "patch"]
