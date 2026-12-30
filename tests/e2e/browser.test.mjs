@@ -145,6 +145,20 @@ test(
     await phone.page.keyboard.press("Escape");
     await phone.page.waitForTimeout(400);
     assert.ok(!(await menu.evaluate((e) => e.matches(":popover-open"))));
+
+    // The shared mobile drawer also exposes its own bottom-left close
+    // control. Real touch users must not need a physical Escape key.
+    await phone.page.getByRole("button", { name: "Open navigation" }).click();
+    const close = phone.page.getByRole("button", { name: "Close navigation" });
+    assert.ok(await close.isVisible());
+    const drawerBounds = await menu.boundingBox();
+    const closeBounds = await close.boundingBox();
+    assert.ok(drawerBounds && closeBounds);
+    assert.ok(closeBounds.x < drawerBounds.x + drawerBounds.width / 2);
+    assert.ok(closeBounds.y > drawerBounds.y + drawerBounds.height * 0.8);
+    await close.click();
+    await phone.page.keyboard.press("Tab");
+    assert.ok(!(await menu.evaluate((e) => e.matches(":popover-open"))));
     await phone.context.close();
   },
 );
