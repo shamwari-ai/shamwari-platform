@@ -34,7 +34,7 @@
     "@types/node": "^26.6.12",
     "axe-core": "^4.14.1",
     "cf": "^1.4.0",
-    "iron-webcrypto": "1.2.2",
+    "iron-webcrypto": "3.0.2",
     "miniflare": "^5.20261217.1",
     "prettier": "^3.10.3",
     "prettier-plugin-astro": "^1.1.2",
