@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { hkdfSync } from "node:crypto";
 import { after, afterEach, before, describe, test } from "node:test";
 
-import { defaults, seal } from "iron-webcrypto";
+import { defaults, seal } from "iron-webcrypto/legacy";
 
 import { SECRET, Visitor, accessToken, start } from "./stack.mjs";
 
@@ -178,7 +178,6 @@ describe("what the security review asked for", () => {
     const open = async (password) => {
       const v = new Visitor(site.base);
       const sealed = await seal(
-        crypto,
         session,
         { id: "1", secret: password },
         defaults,
